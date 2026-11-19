@@ -4,13 +4,12 @@ import { fileURLToPath } from 'node:url';
 // Keep review scope explicit: format only the foundation and business modules refactored so far.
 const scope = [
   'src/app.js',
-  'src/modules/**/controller.js',
-  'src/modules/**/routes.js',
-  'src/modules/shared/studentRouter.js',
+  'src/controllers/*.js',
+  'src/routes/*.js',
+  'src/helpers/*.js',
+  'src/shared/*.js',
   'src/middlewares/{requestId,bodyParser,noStore,errorHandler,validate,rateLimit,upload}.js',
-  'src/modules/documents/{parseRange,pdfController}.js',
   'src/modules/admin/service.js',
-  'src/modules/shared/{idSchema,recovery,recoveryRepository}.js',
   'src/modules/auth/{service,repository,sessionRepository,mapper}.js',
   'src/modules/admin/{repository,auditRepository,auditTail,mapper}.js',
   'src/modules/documents/{service,sourceService,formulaService,repository,mapper,requestSchema}.js',

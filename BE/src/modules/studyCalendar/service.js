@@ -6,15 +6,15 @@ import { dto as conversationDto } from '../conversations/mapper.js';
 import { notificationInbox, notificationInboxForDb } from './notifications.js';
 import { revision, decorate, dto } from './sessionMapper.js';
 import { sessionRepository } from './sessionRepository.js';
-import { toDb, translate } from '../shared/values.js';
-import { splitStudyPages } from '../shared/studyPages.js';
+import { toDb, translate } from '../../helpers/values.js';
+import { splitStudyPages } from '../../helpers/studyPages.js';
 import { createHash } from 'node:crypto';
 import { AppError } from '../../shared/AppError.js';
-import { studyAssistantRepository, json } from '../shared/repository.js';
+import { studyAssistantRepository, json } from '../../shared/repository.js';
 import { assertActiveActor } from '../auth/service.js';
 import { withOwnerLock } from './locks.js';
 import { suggest } from './scheduler.js';
-import { weekBounds, overlap } from './time.js';
+import { weekBounds, overlap } from '../../helpers/time.js';
 import {
   googleAdapter,
   googleConfigured,
@@ -317,10 +317,7 @@ export function studyCalendarService(
   return {
     sync,
     async syncCandidates(owner) {
-      const [rows] = await pool.execute(
-        'SELECT b.*,p.dieu_kien_hoc,d.ma_mon_hoc FROM buoi_hoc b JOIN ke_hoach_hoc p USING(ma_ke_hoach) JOIN tai_lieu d USING(ma_tai_lieu) JOIN mon_hoc m ON m.ma_mon_hoc=p.ma_mon_hoc WHERE p.ma_nguoi_dung=? AND m.ma_nguoi_dung=? AND d.ma_mon_hoc=p.ma_mon_hoc ORDER BY b.bat_dau_luc DESC LIMIT 501',
-        [owner, owner],
-      );
+      const [rows] = await sessionRepository.syncCandidateSessions(pool, owner);
       if (rows.length > 500)
         throw new AppError(
           422,
@@ -497,10 +494,7 @@ export function studyCalendarService(
         }
         const ids = input.slots.map((s) => stableId(actor.user.id, s.requestId));
         for (const id of ids) {
-          const [deleted] = await db.execute(
-            "SELECT ma_ke_hoach FROM ke_hoach_hoc WHERE ma_nguoi_dung=? AND JSON_CONTAINS_PATH(dieu_kien_hoc,'one',?) LIMIT 1",
-            [actor.user.id, `$.deletedSessions."${id}"`],
-          );
+          const [deleted] = await sessionRepository.findDeletedSessionRequest(db, actor.user.id, id);
           if (deleted.length)
             throw new AppError(
               410,

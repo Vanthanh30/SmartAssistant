@@ -4,7 +4,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { api } from "../../lib/api.js";
 import { Button } from "../../components/ui/Button.jsx";
 import { createSet } from "../learning/api.js";
-import { practiceDestination } from './practiceDestination.js';
+import { practiceDestination } from "./practiceDestination.js";
 
 export function ChatPractice({
   courseId,
@@ -19,16 +19,16 @@ export function ChatPractice({
   const navigate = useNavigate();
   const location = useLocation();
   const client = useQueryClient();
-  const [topic, setTopic] = useState(initialTopic);
-  const [scopeChoice, setScopeChoice] = useState(initialTopic ? "custom" : "");
-  const chosenTopics =
-    scopeChoice === "all"
-      ? suggestions
-      : scopeChoice.startsWith("recent-")
-        ? [suggestions[Number(scopeChoice.slice(7))]]
-        : topic.trim()
-          ? [topic.trim()]
-          : [];
+  const [scopeChoice, setScopeChoice] = useState(
+    initialTopic
+      ? "custom"
+      : suggestions.length > 0
+        ? "recent-0"
+        : "custom",
+  );
+  const [selectedDocTopics, setSelectedDocTopics] = useState(
+    initialTopic ? [initialTopic] : [],
+  );
   const [kind, setKind] = useState(
     /flashcards?/iu.test(initialQuestion) ? "flashcards" : "quiz",
   );
@@ -62,16 +62,75 @@ export function ChatPractice({
     documents.data?.filter(
       (doc) => documentIds === null || documentIds.includes(doc.id),
     ) || [];
+
+  const documentTopics = [
+    ...new Set(selected.flatMap((doc) => doc.topics || [])),
+  ];
+
+  const activeDocTopics = selectedDocTopics.filter((t) =>
+    documentTopics.includes(t),
+  );
+  const effectiveDocTopics =
+    activeDocTopics.length > 0
+      ? activeDocTopics
+      : documentTopics.length > 0
+        ? [documentTopics[0]]
+        : [];
+
+  const chosenTopics =
+    scopeChoice === "all"
+      ? suggestions
+      : scopeChoice === "full-doc"
+        ? []
+        : scopeChoice.startsWith("recent-")
+          ? [suggestions[Number(scopeChoice.slice(7))]].filter(Boolean)
+          : effectiveDocTopics;
+
+  const isReadyToSubmit =
+    !pending &&
+    !documents.isPending &&
+    selected.length > 0 &&
+    selected.length <= 10 &&
+    Boolean(scopeChoice) &&
+    (scopeChoice === "full-doc" ||
+      chosenTopics.length > 0 ||
+      (scopeChoice === "custom" && documentTopics.length === 0));
+
+  function toggleDocTopic(item) {
+    setScopeChoice("custom");
+    setSelectedDocTopics((prev) => {
+      const current = prev.filter((t) => documentTopics.includes(t));
+      const base =
+        current.length > 0
+          ? current
+          : documentTopics.length > 0
+            ? [documentTopics[0]]
+            : [];
+      if (base.includes(item)) {
+        return base.length > 1 ? base.filter((t) => t !== item) : base;
+      }
+      return [...base, item].slice(0, 5);
+    });
+  }
+
   async function start(event) {
     event.preventDefault();
-    if (pending || !scopeChoice || !chosenTopics.length || !selected.length)
-      return;
-    const focusedTopic = chosenTopics.join("; ");
+    if (!isReadyToSubmit) return;
+    const hasTopics = chosenTopics.length > 0;
+    const focusedTopic = hasTopics
+      ? chosenTopics.join("; ")
+      : `Vận dụng tổng hợp: ${selected.map((d) => d.fileName).join(", ")}`;
     const payload = {
       kind,
       count: Number(count),
-      topic: focusedTopic.normalize("NFC").slice(0, 150),
-      topics: chosenTopics.map((value) => value.normalize("NFC")),
+      ...(hasTopics
+        ? {
+            topic: focusedTopic.normalize("NFC").slice(0, 150),
+            topics: chosenTopics.map((value) =>
+              value.normalize("NFC").slice(0, 150),
+            ),
+          }
+        : {}),
       title: focusedTopic.normalize("NFC").slice(0, 150),
       documentIds: selected.map((doc) => doc.id).sort(),
       generationMode: "ai",
@@ -92,8 +151,16 @@ export function ChatPractice({
         request.current.body,
         auth.csrfToken,
       );
-      void client.invalidateQueries({ queryKey: ['learning', 'list', auth.user.id, courseId] });
-      navigate(practiceDestination(courseId, created.id, sessionId ? '' : location.search));
+      void client.invalidateQueries({
+        queryKey: ["learning", "list", auth.user.id, courseId],
+      });
+      navigate(
+        practiceDestination(
+          courseId,
+          created.id,
+          sessionId ? "" : location.search,
+        ),
+      );
       onClose();
     } catch (failure) {
       setError(failure.message);
@@ -101,9 +168,10 @@ export function ChatPractice({
       setPending(false);
     }
   }
+
   return (
     <section className="chat-practice" aria-label="Tạo bài luyện từ hội thoại">
-      <h3>Luyện tập từ tài liệu</h3>
+      <h3>Luyện tập vận dụng từ tài liệu</h3>
       <form onSubmit={start}>
         <fieldset disabled={pending}>
           <fieldset>
@@ -114,13 +182,12 @@ export function ChatPractice({
                   type="radio"
                   name="practice-focus"
                   checked={scopeChoice === `recent-${index}`}
-                  onChange={() => {
-                    setScopeChoice(`recent-${index}`);
-                    setTopic(value);
-                  }}
+                  onChange={() => setScopeChoice(`recent-${index}`)}
                 />
-                {value}
-                {index === 0 ? " (gần nhất)" : ""}
+                <span>
+                  {value}
+                  {index === 0 ? " (gần nhất)" : ""}
+                </span>
               </label>
             ))}
             {suggestions.length > 1 && (
@@ -129,12 +196,9 @@ export function ChatPractice({
                   type="radio"
                   name="practice-focus"
                   checked={scopeChoice === "all"}
-                  onChange={() => {
-                    setScopeChoice("all");
-                    setTopic(suggestions.join("; "));
-                  }}
+                  onChange={() => setScopeChoice("all")}
                 />
-                Kết hợp {suggestions.length} phần vừa trao đổi
+                <span>Kết hợp {suggestions.length} phần vừa trao đổi</span>
               </label>
             )}
             <label>
@@ -142,35 +206,67 @@ export function ChatPractice({
                 type="radio"
                 name="practice-focus"
                 checked={scopeChoice === "custom"}
-                onChange={() => {
-                  setScopeChoice("custom");
-                  setTopic("");
-                }}
+                onChange={() => setScopeChoice("custom")}
               />
-              Chủ đề khác
+              <span>Chủ đề khác (gợi ý từ tài liệu)</span>
+            </label>
+            <label>
+              <input
+                type="radio"
+                name="practice-focus"
+                checked={scopeChoice === "full-doc"}
+                onChange={() => setScopeChoice("full-doc")}
+              />
+              <span>Toàn bộ nội dung tài liệu đang chọn</span>
             </label>
           </fieldset>
-          <label>
-            Chủ đề luyện tập
-            <input
-              required
-              maxLength={150}
-              value={topic}
-              onChange={(event) => {
-                setScopeChoice("custom");
-                setTopic(event.target.value);
-              }}
-              placeholder="Bạn muốn luyện chủ đề nào?"
-            />
-          </label>
+
+          {scopeChoice === "custom" && (
+            <div className="practice-topic-suggestions">
+              <div className="practice-topic-header">
+                <span>Chủ đề gợi ý từ tài liệu</span>
+                <small>Chọn 1–5 chủ đề để tạo câu hỏi áp dụng</small>
+              </div>
+              {documents.isPending ? (
+                <p role="status">Đang trích xuất chủ đề từ tài liệu…</p>
+              ) : documentTopics.length > 0 ? (
+                <div
+                  className="practice-topic-chips"
+                  role="group"
+                  aria-label="Danh sách chủ đề gợi ý từ tài liệu"
+                >
+                  {documentTopics.map((item) => {
+                    const isSelected = effectiveDocTopics.includes(item);
+                    return (
+                      <button
+                        key={item}
+                        type="button"
+                        className={`practice-topic-chip ${isSelected ? "is-active" : ""}`}
+                        aria-pressed={isSelected}
+                        onClick={() => toggleDocTopic(item)}
+                      >
+                        {item}
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : (
+                <p className="hint">
+                  Tài liệu không chia mục nhỏ — hệ thống sẽ tự động tạo câu hỏi
+                  vận dụng trên toàn bộ nội dung tài liệu.
+                </p>
+              )}
+            </div>
+          )}
+
           <label>
             Hình thức
             <select
               value={kind}
               onChange={(event) => setKind(event.target.value)}
             >
-              <option value="quiz">Quiz trắc nghiệm</option>
-              <option value="flashcards">Flashcard</option>
+              <option value="quiz">Quiz trắc nghiệm (Lý thuyết & Bài tập vận dụng)</option>
+              <option value="flashcards">Flashcard (Ghi nhớ & Tình huống áp dụng)</option>
             </select>
           </label>
           <label>
@@ -218,13 +314,7 @@ export function ChatPractice({
             <Button
               type="submit"
               variant="primary"
-              disabled={
-                documents.isPending ||
-                !scopeChoice ||
-                !chosenTopics.length ||
-                !selected.length ||
-                selected.length > 10
-              }
+              disabled={!isReadyToSubmit}
             >
               {pending ? "Đang tạo bài luyện…" : "Bắt đầu luyện tập"}
             </Button>

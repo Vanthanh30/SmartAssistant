@@ -1,7 +1,7 @@
 ﻿import { createHash } from 'node:crypto';
 import { questionVariants, flashcardFromFact } from './questionRules.js';
 import { AppError } from '../../shared/AppError.js';
-import { learningText, readableProse, separateHeadings } from './sourceText.js';
+import { learningText, readableProse, separateHeadings } from '../../helpers/sourceText.js';
 import { formulaFacts, formulaVariants } from './formulaQuestions.js';
 const key = (value) => value.normalize('NFC').toLocaleLowerCase('vi').replace(/\s+/g, ' ').trim();
 const MAX_TEXT_PER_DOCUMENT = 128000;

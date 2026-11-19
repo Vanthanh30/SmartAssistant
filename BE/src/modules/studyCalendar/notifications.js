@@ -1,8 +1,10 @@
 import { deliverStudyPush } from './push.js';
 import { createHash } from 'node:crypto';
 import { withOwnerLock, transaction } from './locks.js';
-import { json, missing } from '../shared/repository.js';
+import { json, missing } from '../../shared/repository.js';
 import { decorate, dto } from './sessionMapper.js';
+import { sessionRepository } from './sessionRepository.js';
+import { tables } from '../../shared/baseRepository.js';
 
 const retention = 30 * 86400000;
 // Delivery identity deliberately excludes Google sync and completion revisions.
@@ -92,18 +94,17 @@ export async function notificationInbox(pool, owner, now = new Date(), readId, c
     transaction(db, () => notificationInboxForDb(db, owner, now, readId, cursor)),
   );
 }
+
 export async function notificationInboxForDb(db, owner, now, readId, cursor) {
-  const [plans] = await db.execute(
-    'SELECT ma_ke_hoach,dieu_kien_hoc FROM ke_hoach_hoc WHERE ma_nguoi_dung=? ORDER BY ma_ke_hoach FOR UPDATE',
-    [owner],
-  );
+  const [plans] = await sessionRepository.planNotificationState(db, owner);
   const all = [];
   let found = false;
   for (const plan of plans) {
     const conditions = json(plan.dieu_kien_hoc) || {};
-    const [rows] = await db.execute(
-      'SELECT b.*,d.ma_mon_hoc FROM buoi_hoc b JOIN tai_lieu d USING(ma_tai_lieu) WHERE b.ma_ke_hoach=? AND b.ket_thuc_luc>=?',
-      [plan.ma_ke_hoach, new Date(+now - retention)],
+    const [rows] = await sessionRepository.planSessionsForNotifications(
+      db,
+      plan.ma_ke_hoach,
+      new Date(+now - retention),
     );
     const sessions = rows.map((b) => dto(decorate({ ...b, dieu_kien_hoc: conditions })));
     const state = reconcileNotifications(
@@ -119,10 +120,9 @@ export async function notificationInboxForDb(db, owner, now, readId, cursor) {
     }
     if (JSON.stringify(state) !== JSON.stringify(conditions.notifications)) {
       conditions.notifications = state;
-      await db.execute('UPDATE ke_hoach_hoc SET dieu_kien_hoc=? WHERE ma_ke_hoach=?', [
-        JSON.stringify(conditions),
-        plan.ma_ke_hoach,
-      ]);
+      await tables.plans.updateById(db, plan.ma_ke_hoach, {
+        dieu_kien_hoc: JSON.stringify(conditions),
+      });
     }
     all.push(...state.items);
   }
@@ -143,10 +143,7 @@ export async function notificationInboxForDb(db, owner, now, readId, cursor) {
 export async function generateStudyNotifications(pool, config = {}) {
   let after = '0';
   for (;;) {
-    const [owners] = await pool.execute(
-      'SELECT DISTINCT ma_nguoi_dung FROM ke_hoach_hoc WHERE ma_nguoi_dung>? ORDER BY ma_nguoi_dung LIMIT 50',
-      [after],
-    );
+    const [owners] = await sessionRepository.distinctPlanOwnersAfter(pool, after);
     if (!owners.length) break;
     for (const { ma_nguoi_dung: owner } of owners) {
       try {

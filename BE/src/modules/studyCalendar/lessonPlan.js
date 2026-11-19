@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { id } from '../shared/idSchema.js';
+import { id } from '../../shared/idSchema.js';
 import { structured } from '../conversations/aiService.js';
 import {
   planningSurvey,

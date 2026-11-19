@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
-import { fromDb } from '../shared/values.js';
-import { json } from '../shared/repository.js';
+import { fromDb } from '../../helpers/values.js';
+import { json } from '../../shared/repository.js';
 export const revision = (b) =>
   Number.parseInt(
     createHash('sha256')

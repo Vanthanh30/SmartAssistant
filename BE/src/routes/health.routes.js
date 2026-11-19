@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { healthController } from './controller.js';
+import { healthController } from '../controllers/health.controller.js';
 
 export function healthRoutes(pool) {
   const router = Router();

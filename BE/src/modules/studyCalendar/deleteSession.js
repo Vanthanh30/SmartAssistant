@@ -1,6 +1,8 @@
 import { AppError } from '../../shared/AppError.js';
-import { json } from '../shared/repository.js';
+import { json } from '../../shared/repository.js';
 import { revision } from './sessionMapper.js';
+import { tables } from '../../shared/baseRepository.js';
+import { sessionRepository } from './sessionRepository.js';
 
 export function assertDeletableSession(row, version) {
   if (revision(row) !== version)
@@ -30,14 +32,14 @@ export async function deleteCancelledSession(db, owner, row, version) {
   // Prevent a retry of an old plan-confirm request from recreating a deleted ID.
   conditions.deletedSessions ||= {};
   conditions.deletedSessions[id] = true;
-  await db.execute(
-    'UPDATE ke_hoach_hoc SET dieu_kien_hoc=? WHERE ma_ke_hoach=? AND ma_nguoi_dung=?',
-    [JSON.stringify(conditions), row.ma_ke_hoach, owner],
+
+  await tables.plans.update(
+    db,
+    { ma_ke_hoach: row.ma_ke_hoach, ma_nguoi_dung: owner },
+    { dieu_kien_hoc: JSON.stringify(conditions) },
   );
-  const [result] = await db.execute(
-    'DELETE b FROM buoi_hoc b JOIN ke_hoach_hoc p USING(ma_ke_hoach) WHERE b.ma_buoi_hoc=? AND p.ma_nguoi_dung=?',
-    [id, owner],
-  );
+
+  const [result] = await sessionRepository.deleteCancelledSession(db, id, owner);
   if (result.affectedRows !== 1)
     throw new AppError(409, 'SESSION_DELETE_CONFLICT', 'Buổi học đã thay đổi. Tải lại lịch.');
   return { id, deleted: true };

@@ -1,4 +1,4 @@
-import { sendData } from '../../shared/AppError.js';
+import { sendData } from '../shared/AppError.js';
 export function calendarController(service, google, config) {
   const owner = (req) => req.auth.user.id;
   return {

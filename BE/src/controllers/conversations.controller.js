@@ -1,4 +1,4 @@
-import { sendData } from '../../shared/AppError.js';
+import { sendData } from '../shared/AppError.js';
 
 export function conversationController(chat, sources) {
   const owner = (req) => req.auth.user.id;

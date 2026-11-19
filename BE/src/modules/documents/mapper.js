@@ -1,5 +1,6 @@
-import { fromDb } from '../shared/values.js';
-import { json } from '../shared/repository.js';
+import { fromDb } from '../../helpers/values.js';
+import { extractDocumentTopics } from '../../helpers/sourceText.js';
+import { json } from '../../shared/repository.js';
 export const dto = async (d) => {
   const meta = json(d.cau_hinh_xu_ly) || {};
   const status = fromDb(d.trang_thai);
@@ -10,6 +11,7 @@ export const dto = async (d) => {
     status,
     pageCount: d.so_trang,
     sizeBytes: meta.sizeBytes ?? null,
+    topics: status === 'ready' ? extractDocumentTopics(meta.extraction?.pages) : [],
     storageProvider: 'cloudinary',
     cloudStorageStatus: d.dinh_danh_dam_may ? 'uploaded' : null,
     processingStage: status === 'processing' ? meta.processing?.stage : null,

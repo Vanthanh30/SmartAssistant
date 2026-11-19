@@ -1,5 +1,5 @@
-import { assertDatabaseSchema } from '../../config/schema.js';
-import { AppError, sendData } from '../../shared/AppError.js';
+import { assertDatabaseSchema } from '../config/schema.js';
+import { AppError, sendData } from '../shared/AppError.js';
 export function healthController(pool) {
   return {
     live: (req, res) => sendData(req, res, { status: 'ok' }),

@@ -1,11 +1,11 @@
 import { adminRepository, adminLists } from './repository.js';
 import { audit, recentAudit } from './auditRepository.js';
 import { userDto } from './mapper.js';
-import { toDb, fromDb } from '../shared/values.js';
+import { toDb, fromDb } from '../../helpers/values.js';
 import { AppError } from '../../shared/AppError.js';
 import { dashboardRange } from './dashboard/service.js';
 import { documentService } from '../documents/service.js';
-import { atomic, missing } from '../shared/repository.js';
+import { atomic, missing } from '../../shared/repository.js';
 import { assertActiveActor, revokeOwnerSessions } from '../auth/service.js';
 
 async function embeddingConfiguration(pool) {

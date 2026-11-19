@@ -16,6 +16,7 @@ import faiss
 import numpy as np
 import torch
 from sentence_transformers import SentenceTransformer
+from text_repair import repair_vietnamese
 
 
 def digest(value):
@@ -108,7 +109,7 @@ class Pipeline:
                 if page['pageNumber'] != index:
                     raise ValueError('INVALID_PAGE_SEQUENCE')
                 normalized = unicodedata.normalize('NFC', page['text']).replace('\r\n', '\n').replace('\r', '\n')
-                normalized = normalized.replace('\u00a0', ' ')
+                normalized = repair_vietnamese(normalized.replace('\u00a0', ' '))
                 left = len(text); text += normalized
                 page_map.append({'page': index, 'start': left, 'end': len(text)})
                 text += '\n\n' if index < len(pages) else ''

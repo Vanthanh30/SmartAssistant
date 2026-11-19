@@ -1,16 +1,16 @@
-import { noStore } from '../../middlewares/noStore.js';
+import { noStore } from '../middlewares/noStore.js';
 import { Router } from 'express';
-import { requireAuth, requireRole, requireOrigin, requireCsrf } from '../../middlewares/auth.js';
-import { validate } from '../../middlewares/validate.js';
+import { requireAuth, requireRole, requireOrigin, requireCsrf } from '../middlewares/auth.js';
+import { validate } from '../middlewares/validate.js';
 import {
   courseCreateSchema,
   coursePatchSchema,
   courseIdSchema,
   courseQuerySchema,
-} from './schema.js';
-import { courseController } from './controller.js';
-import { courseService } from './service.js';
-import { courseRepository } from './repository.js';
+} from '../modules/courses/schema.js';
+import { courseController } from '../controllers/courses.controller.js';
+import { courseService } from '../modules/courses/service.js';
+import { courseRepository } from '../modules/courses/repository.js';
 
 export function courseRoutes(pool, auth, config) {
   const router = Router();

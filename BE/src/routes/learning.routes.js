@@ -1,13 +1,13 @@
-import { requireOrigin, requireCsrf } from '../../middlewares/auth.js';
-import { validate } from '../../middlewares/validate.js';
-import { studentRateLimit } from '../../middlewares/rateLimit.js';
+import { requireOrigin, requireCsrf } from '../middlewares/auth.js';
+import { validate } from '../middlewares/validate.js';
+import { studentRateLimit } from '../middlewares/rateLimit.js';
 import { idParams } from '../shared/idSchema.js';
 import { studentRouter } from '../shared/studentRouter.js';
-import { learningRequestSchemas } from './requestSchema.js';
+import { learningRequestSchemas } from '../modules/learning/requestSchema.js';
 import { pageInput } from '../shared/paginationSchema.js';
-import { startInput } from './schema.js';
-import { learningService } from './service.js';
-import { learningController } from './controller.js';
+import { startInput } from '../modules/learning/schema.js';
+import { learningService } from '../modules/learning/service.js';
+import { learningController } from '../controllers/learning.controller.js';
 
 export function learningRoutes(pool, auth, config, services = {}) {
   const router = studentRouter(auth, config, ['/learning-sets', '/learning-attempts', '/courses']);

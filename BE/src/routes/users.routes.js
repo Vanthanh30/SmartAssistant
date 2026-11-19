@@ -1,13 +1,13 @@
-import { noStore } from '../../middlewares/noStore.js';
-import { avatarUpload } from '../../middlewares/upload.js';
-import { avatarRateLimit } from '../../middlewares/rateLimit.js';
+import { noStore } from '../middlewares/noStore.js';
+import { avatarUpload } from '../middlewares/upload.js';
+import { avatarRateLimit } from '../middlewares/rateLimit.js';
 import { Router } from 'express';
-import { requireAuth, requireRole, requireOrigin, requireCsrf } from '../../middlewares/auth.js';
-import { validate } from '../../middlewares/validate.js';
-import { profileSchema } from './schema.js';
-import { userController } from './controller.js';
-import { userService } from './service.js';
-import { userRepository } from './repository.js';
+import { requireAuth, requireRole, requireOrigin, requireCsrf } from '../middlewares/auth.js';
+import { validate } from '../middlewares/validate.js';
+import { profileSchema } from '../modules/users/schema.js';
+import { userController } from '../controllers/users.controller.js';
+import { userService } from '../modules/users/service.js';
+import { userRepository } from '../modules/users/repository.js';
 
 export function userRoutes(pool, auth, config) {
   const router = Router();

@@ -1,5 +1,5 @@
 import { sourceRepository } from '../conversations/sourceRepository.js';
-import { studyAssistantRepository } from '../shared/repository.js';
+import { studyAssistantRepository } from '../../shared/repository.js';
 import { cloudBuffer } from '../../integrations/cloudinary.js';
 export function sourceService(pool, config) {
   return {

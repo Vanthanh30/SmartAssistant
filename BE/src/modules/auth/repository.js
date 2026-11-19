@@ -1,24 +1,27 @@
+import { tables } from '../../shared/baseRepository.js';
+
 // MySQL result tuples and parameter values are preserved at the persistence boundary.
 export const authRepository = {
   lockActor(db, parameters) {
-    return db.execute(
-      'SELECT trang_thai,vai_tro FROM nguoi_dung WHERE ma_nguoi_dung=? FOR UPDATE',
-      parameters,
-    );
+    return tables.users.findById(db, parameters[0], {
+      columns: ['trang_thai', 'vai_tro'],
+      forUpdate: true,
+    });
   },
   findUser(db, parameters) {
-    return db.execute('SELECT * FROM nguoi_dung WHERE ma_nguoi_dung=?', parameters);
+    return tables.users.findById(db, parameters[0]);
   },
   insertUser(db, parameters) {
-    return db.execute('INSERT INTO nguoi_dung(ho_ten,email,mat_khau) VALUES(?,?,?)', parameters);
+    const [ho_ten, email, mat_khau] = parameters;
+    return tables.users.insert(db, { ho_ten, email, mat_khau });
   },
   findByEmail(db, parameters) {
-    return db.execute('SELECT * FROM nguoi_dung WHERE email=?', parameters);
+    return tables.users.findOne(db, { email: parameters[0] });
   },
   lockUser(db, parameters) {
-    return db.execute(
-      'SELECT ma_nguoi_dung FROM nguoi_dung WHERE ma_nguoi_dung=? FOR UPDATE',
-      parameters,
-    );
+    return tables.users.findById(db, parameters[0], {
+      columns: ['ma_nguoi_dung'],
+      forUpdate: true,
+    });
   },
 };

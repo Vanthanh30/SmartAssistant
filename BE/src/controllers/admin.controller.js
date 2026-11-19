@@ -1,5 +1,5 @@
-import { sendData } from '../../shared/AppError.js';
-import { sendPdfContent } from '../documents/pdfController.js';
+import { sendData } from '../shared/AppError.js';
+import { sendPdfContent } from './pdf.controller.js';
 export function adminController(service) {
   return {
     listUsers: async (req, res) =>

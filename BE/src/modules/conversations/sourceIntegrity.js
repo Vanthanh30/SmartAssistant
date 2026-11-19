@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { json } from '../shared/repository.js';
+import { json } from '../../shared/repository.js';
 
 export const sourceFingerprint = (content, position) =>
   createHash('sha256')

@@ -1,7 +1,7 @@
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import { AppError } from '../../shared/AppError.js';
-import { parseRange } from './parseRange.js';
+import { AppError } from '../shared/AppError.js';
+import { parseRange } from '../helpers/parseRange.js';
 export async function sendPdfContent(req, res, file) {
   let range;
   try {

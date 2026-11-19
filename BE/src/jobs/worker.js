@@ -4,7 +4,7 @@ import { loadConfig } from '../config/env.js';
 import { createPool } from '../config/db.js';
 import { assertDatabaseSchema } from '../config/schema.js';
 import { log } from '../config/logger.js';
-import { recoverInterruptedDocumentProcessing, recoverInterruptedConversationReplies } from '../modules/shared/recovery.js';
+import { recoverInterruptedDocumentProcessing, recoverInterruptedConversationReplies } from '../shared/recovery.js';
 let pool,
   stopping = false;
 const abort = new AbortController();

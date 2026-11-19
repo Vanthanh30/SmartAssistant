@@ -10,6 +10,37 @@ import { StatusPanel } from '../../components/StatusPanel.jsx';
 import { CitationSource } from '../chat/CitationSource.jsx';
 import { getSet, getAttempt, listAttempts, startAttempt, submitAttempt } from './api.js';
 
+function formatQuestionParts(rawPrompt = '') {
+  const cleaned = rawPrompt.replace(/^Theo tài liệu,\s*/iu, '').trim();
+  const newlineIdx = cleaned.indexOf('\n');
+  let instruction = cleaned;
+  let statement = '';
+  if (newlineIdx > 0) {
+    instruction = cleaned.slice(0, newlineIdx).trim();
+    statement = cleaned.slice(newlineIdx + 1).trim();
+  } else {
+    const colonQuote = cleaned.match(/^(.+?:\s*)["'“‘](.+?)["'”’]([.?!]?)$/u);
+    if (colonQuote) {
+      instruction = colonQuote[1].trim();
+      statement = colonQuote[2].trim();
+    } else {
+      const colonFormula = cleaned.match(/^(Áp dụng\s+[^:]+:\s*)(.+)$/iu);
+      if (colonFormula) {
+        instruction = colonFormula[1].trim();
+        statement = colonFormula[2].trim();
+      }
+    }
+  }
+  if (statement) {
+    statement = statement
+      .replace(/^["'“‘]|["'”’]$/gu, '')
+      .replace(/(?<!_\s*)\(([a-zA-Z\s/]+)\)/g, '___ ($1)');
+  } else {
+    instruction = instruction.replace(/(?<!_\s*)\(([a-zA-Z]+)\)(?=\s+[a-zA-Z])/g, '___ ($1)');
+  }
+  return { instruction, statement };
+}
+
 export function StudyPage() { const {setId}=useParams(); const [params]=useSearchParams(); return <StudyContent key={`${setId}:${params.get('attempt')??''}`} setId={setId}/>; }
 export function StudyContent({setId, embedded = false}) {
   const {data:auth}=useAuth(); const supportsLearningAttempts=(auth.schemaVersion===16); const client=useQueryClient(); const [params,updateParams]=useSearchParams(); const attemptParam=embedded?'studyAttempt':'attempt'; const attemptId=params.get(attemptParam);
@@ -53,8 +84,13 @@ export function StudyContent({setId, embedded = false}) {
             const result=answer?.correct?'correct':skipped?'skipped':'incorrect';
             const ResultIcon=answer?.correct?CheckCircle2:skipped?MinusCircle:XCircle;
             const locked=revealed||submit.isPending||submissionLocked||confirm.isPending;
+            const parts = formatQuestionParts(item.prompt);
             return <fieldset className={`study-question${completed ? ` study-question--${result}` : ''}`} key={item.id}>
-              <legend>{i+1}. {item.prompt.replace(/^Theo tài liệu,\s*/u, '')}</legend>
+              <legend className="study-question-header">
+                <span className="study-question-badge">Câu {i+1}</span>
+                <span className="study-question-instruction">{parts.instruction}</span>
+              </legend>
+              {parts.statement && <div className="study-question-statement">{parts.statement}</div>}
               {item.choices.map((choice,j)=>{
                 const selected=(revealed?answer?.choice:answers[item.id])===j;
                 const correct=revealed&&item.correctIndex===j;
@@ -67,8 +103,10 @@ export function StudyContent({setId, embedded = false}) {
                   {incorrect&&<span className="study-choice-badge"><XCircle size={16} aria-hidden="true"/>Bạn chọn · Sai</span>}
                 </label>;
               })}
-              {!revealed&&<Button disabled={locked} onClick={()=>setAnswers(v=>({...v,[item.id]:null}))}>Bỏ qua câu này</Button>}
-              {supportsLearningAttempts&&!revealed&&<Button disabled={locked||answers[item.id]===undefined} onClick={()=>confirm.mutate({itemId:item.id,choice:answers[item.id]??null})}>Xác nhận đáp án</Button>}
+              {!revealed&&<div className="study-question-actions">
+                <Button disabled={locked} onClick={()=>setAnswers(v=>({...v,[item.id]:null}))}>Bỏ qua câu này</Button>
+                {supportsLearningAttempts&&<Button variant="primary" disabled={locked||answers[item.id]===undefined} onClick={()=>confirm.mutate({itemId:item.id,choice:answers[item.id]??null})}>Xác nhận đáp án</Button>}
+              </div>}
               {revealed&&<div className={`study-answer study-answer--${result}`}>
                 <p className="study-answer-status"><ResultIcon size={19} aria-hidden="true"/>{answer?.correct?'Trả lời đúng':skipped?'Bạn đã bỏ qua câu này':'Trả lời chưa đúng'}</p>
                 <p className="study-answer-key">Đáp án đúng: <strong>{item.choices[item.correctIndex]}</strong></p>

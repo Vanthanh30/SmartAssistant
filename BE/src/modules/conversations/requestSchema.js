@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { id } from '../shared/idSchema.js';
+import { id } from '../../shared/idSchema.js';
 export function conversationsRequestSchemas(config) {
   const createConversation = z
     .object({ title: z.string().trim().min(1).max(150).optional() })

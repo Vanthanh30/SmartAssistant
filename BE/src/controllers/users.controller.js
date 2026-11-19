@@ -1,4 +1,4 @@
-import { sendData } from '../../shared/AppError.js';
+import { sendData } from '../shared/AppError.js';
 export function userController(service) {
   return {
     get: async (req, res) => sendData(req, res, await service.profile(req.auth.user.id)),

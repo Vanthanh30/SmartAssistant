@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { id } from '../shared/idSchema.js';
+import { id } from '../../shared/idSchema.js';
 import { generationInput, answersInput } from './schema.js';
 export function learningRequestSchemas() {
   const createInput = generationInput
@@ -11,7 +11,7 @@ export function learningRequestSchemas() {
       forceNew: z.boolean().default(false),
       sessionId: id.optional(),
       topic: z.string().trim().min(1).max(150).optional(),
-      topics: z.array(z.string().trim().min(1).max(150)).min(1).max(3).optional(),
+      topics: z.array(z.string().trim().min(1).max(150)).min(1).max(10).optional(),
     })
     .superRefine((v, ctx) => {
       if (

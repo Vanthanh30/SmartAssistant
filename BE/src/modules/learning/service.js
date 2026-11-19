@@ -1,11 +1,11 @@
 import { sessionPracticeScope } from './sessionScope.js';
 import { setDto } from './mapper.js';
 import { learningRepository } from './repository.js';
-import { toDb, fromDb } from '../shared/values.js';
+import { toDb, fromDb } from '../../helpers/values.js';
 import { learningAi } from './aiService.js';
 import { createHash } from 'node:crypto';
 import { AppError } from '../../shared/AppError.js';
-import { studyAssistantRepository, atomic, json, missing } from '../shared/repository.js';
+import { studyAssistantRepository, atomic, json, missing } from '../../shared/repository.js';
 import { assertActiveActor } from '../auth/service.js';
 import { learningFingerprint, withLearningLock } from './reuse.js';
 import { itemEvidencePage } from './evidencePage.js';

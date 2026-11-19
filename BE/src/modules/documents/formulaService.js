@@ -3,8 +3,8 @@ import { createHash } from 'node:crypto';
 import { cloudBuffer, cloudPublicId, uploadCloudBuffer } from '../../integrations/cloudinary.js';
 import { AppError } from '../../shared/AppError.js';
 import { documentService } from './service.js';
-import { artifactStore } from '../shared/artifacts.js';
-import { studyAssistantRepository } from '../shared/repository.js';
+import { artifactStore } from '../../shared/artifacts.js';
+import { studyAssistantRepository } from '../../shared/repository.js';
 export async function persistFormulaImages(pool, config, owner, blocks) {
   const documents = documentService(pool, config),
     cache = new Map(),

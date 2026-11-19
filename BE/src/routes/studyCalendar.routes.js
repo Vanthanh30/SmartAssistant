@@ -1,14 +1,14 @@
 import express from 'express';
-import { pushSubscription, pushConfigured } from './push.js';
+import { pushSubscription, pushConfigured } from '../modules/studyCalendar/push.js';
 import { idParams } from '../shared/idSchema.js';
-import { studyCalendarRequestSchemas } from './requestSchema.js';
-import { requireOrigin, requireCsrf } from '../../middlewares/auth.js';
-import { validate } from '../../middlewares/validate.js';
-import { studentRateLimit, calendarSyncRateLimit } from '../../middlewares/rateLimit.js';
-import { studyCalendarService } from './service.js';
-import { googleConnectionService } from './google/service.js';
-import { calendarController } from './controller.js';
-import * as schema from './schema.js';
+import { studyCalendarRequestSchemas } from '../modules/studyCalendar/requestSchema.js';
+import { requireOrigin, requireCsrf } from '../middlewares/auth.js';
+import { validate } from '../middlewares/validate.js';
+import { studentRateLimit, calendarSyncRateLimit } from '../middlewares/rateLimit.js';
+import { studyCalendarService } from '../modules/studyCalendar/service.js';
+import { googleConnectionService } from '../modules/studyCalendar/google/service.js';
+import { calendarController } from '../controllers/studyCalendar.controller.js';
+import * as schema from '../modules/studyCalendar/schema.js';
 import { studentRouter } from '../shared/studentRouter.js';
 
 export function studyCalendarRoutes(pool, auth, config, services = {}) {

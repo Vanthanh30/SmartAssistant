@@ -1,13 +1,13 @@
-import { requireOrigin, requireCsrf } from '../../middlewares/auth.js';
-import { validate } from '../../middlewares/validate.js';
-import { pdfUpload } from '../../middlewares/upload.js';
-import { studentRateLimit } from '../../middlewares/rateLimit.js';
+import { requireOrigin, requireCsrf } from '../middlewares/auth.js';
+import { validate } from '../middlewares/validate.js';
+import { pdfUpload } from '../middlewares/upload.js';
+import { studentRateLimit } from '../middlewares/rateLimit.js';
 import { idParams } from '../shared/idSchema.js';
 import { pageInput } from '../shared/paginationSchema.js';
-import { documentsRequestSchemas } from './requestSchema.js';
-import { sourceService } from './sourceService.js';
-import { documentService } from './service.js';
-import { documentController } from './controller.js';
+import { documentsRequestSchemas } from '../modules/documents/requestSchema.js';
+import { sourceService } from '../modules/documents/sourceService.js';
+import { documentService } from '../modules/documents/service.js';
+import { documentController } from '../controllers/documents.controller.js';
 import { studentRouter } from '../shared/studentRouter.js';
 
 export function documentRoutes(pool, auth, config, services = {}) {

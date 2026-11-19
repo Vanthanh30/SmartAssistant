@@ -1,16 +1,23 @@
 // Local extractive ranking. No external provider calls or fabricated summaries.
 const accents = 'àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹ';
+const A = accents + accents.toUpperCase();
+const V = 'aeiouyăâêôơưAEIOUYĂÂÊÔƠƯ' + A;
 const fold = text => text.normalize('NFD').replace(/\p{M}/gu, '').replace(/[đĐ]/g, 'd').toLowerCase();
 const stop = new Set('la gi cua cac nhung mot nhieu trong tren ve cho toi hay ban the nao tai sao va voi duoc'.split(' '));
 export function cleanDocumentText(text) {
   let result = text.normalize('NFC').replace(/\r/g, '');
+  result = result.replace(/(?<!\p{L})to\s+ạ\s+độ(?!\p{L})/giu, match => /^\p{Lu}/u.test(match) ? 'Tọa độ' : 'tọa độ');
+  result = result.replace(/(?<!\p{L})chế(?:t\s*ạ\s*o|\s*t\s*ạ\s*o)(?!\p{L})/giu, match => /^\p{Lu}/u.test(match) ? 'Chế tạo' : 'chế tạo');
   // PDF glyph runs split accented syllables: “nhi ệ t”, “đ ộ”, “chuy ể n”.
-  const split = new RegExp(`(?<!\\p{L})([A-Za-zđĐăâêôơưĂÂÊÔƠƯ]{1,5}) +([${accents}${accents.toUpperCase()}]{1,2}) +(ng|nh|ch|[mnptciuy])(?=\\s|[.,;:!?)]|$)(?:(?<=[iuy])|(?! +[${accents}${accents.toUpperCase()}]))`, 'gu');
+  const split = new RegExp(`(?<!\\p{L})([A-Za-zđĐăâêôơưĂÂÊÔƠƯ]{1,5}) +([${A}]{1,2}) +(ng|nh|ch|[mnptciuy])(?=\\s|[.,;:!?)]|$)(?:(?<=[iuy])|(?! +[${A}]))`, 'gu');
   for (let i = 0; i < 2; i++) result = result.replace(split, (_, before, vowel, after) => before + vowel + after);
-  const single = new RegExp(`(?<!\\p{L})([bcdfghjklmnpqrstvwxzđĐ]{1,3}) +([${accents}])(?=\\s|[.,;:!?)]|$)`, 'giu');
-  const initial = new RegExp(`(?<!\\p{L})([${accents}${accents.toUpperCase()}]) +(ng|nh|ch|[mnptciuy])(?=\\s|[.,;:!?)]|$)(?:(?<=[iuy])|(?! +[${accents}${accents.toUpperCase()}]))`, 'gu');
-  result = result.replace(initial, '$1$2');
-  result = result.replace(single, '$1$2').replace(/\bcủ a\b/gu,'của').replace(/\bchứ a\b/gu,'chứa');
+  const initCons = new RegExp(`(?<!\\p{L})(ch|gh|gi|kh|nh|ng|ngh|ph|qu|th|tr|[bcdfghjklmnpqrstvwxzđĐ]) +([${A}][a-zđĐ${A}]*)(?!\\p{L})`, 'giu');
+  const initial = new RegExp(`(?<!\\p{L})([${A}]) +(ng|nh|ch|[mnptciuy])(?=\\s|[.,;:!?)]|$)(?:(?<=[iuy])|(?! +[${A}]))`, 'gu');
+  const splitVowel = new RegExp(`([${A}a-zđĐ]) +([aoeuyỷ])(?!\\p{L})`, 'giu');
+  const vowelWord = new RegExp(`(\\p{L}*[${V}]\\p{L}*)(ứng|ấm|ở|ăn|ích|yếu)(?!\\p{L})`, 'giu');
+  const toneCons = new RegExp(`([${A}])((?:ngh|ng|nh|ch|gh|gi|kh|ph|qu|th|tr|[bcdfghklmnpqrstvwxzđĐ])[${V}])`, 'giu');
+  result = result.replace(initial, '$1$2').replace(initCons, '$1$2').replace(splitVowel, '$1$2');
+  result = result.replace(vowelWord, '$1 $2').replace(toneCons, '$1 $2');
   return result.split('\n').filter(line => {
     const plain = fold(line).replace(/\s+/g, ' ').trim();
     return plain && !/^[-_=─━.\s]{5,}$/.test(line)

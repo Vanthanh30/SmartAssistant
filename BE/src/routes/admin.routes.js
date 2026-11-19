@@ -1,10 +1,10 @@
 import { Router } from 'express';
-import { validate } from '../../middlewares/validate.js';
-import { requireOrigin, requireCsrf } from '../../middlewares/auth.js';
-import { userIdSchema, userQuerySchema, statusSchema } from './users/schema.js';
-import { adminDocumentQuerySchema, courseFilterQuerySchema } from './documents/schema.js';
-import { adminService } from './service.js';
-import { adminController } from './controller.js';
+import { validate } from '../middlewares/validate.js';
+import { requireOrigin, requireCsrf } from '../middlewares/auth.js';
+import { userIdSchema, userQuerySchema, statusSchema } from '../modules/admin/users/schema.js';
+import { adminDocumentQuerySchema, courseFilterQuerySchema } from '../modules/admin/documents/schema.js';
+import { adminService } from '../modules/admin/service.js';
+import { adminController } from '../controllers/admin.controller.js';
 
 export function adminRoutes(pool, config) {
   const router = Router();

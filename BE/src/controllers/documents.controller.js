@@ -1,5 +1,5 @@
-import { sendData } from '../../shared/AppError.js';
-import { sendPdfContent } from './pdfController.js';
+import { sendData } from '../shared/AppError.js';
+import { sendPdfContent } from './pdf.controller.js';
 
 export function documentController(documents, sources) {
   const owner = (req) => req.auth.user.id;

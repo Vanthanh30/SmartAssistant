@@ -1,4 +1,4 @@
-import { learningText } from './sourceText.js';
+import { learningText } from '../../helpers/sourceText.js';
 const compact = value => learningText(value || '').normalize('NFC').replace(/\s/gu, '');
 
 export function evidenceAnchor(item, kind) {

@@ -31,7 +31,7 @@ export function questionTopic(question) {
         ' ',
       )
       .replace(
-        /\b(?:cong thuc|cach tinh|tinh nhu the nao|tai sao|vi sao|cho biet|tim hieu|dinh nghia|khai niem|trinh bay|giai thich|so sanh|phan biet|khac nhau nhu the nao|khac gi nhau|khac nhau|giong nhau)\b/g,
+        /\b(?:cong thuc|cach dung|cach su dung|dau hieu nhan biet|tu nhan biet|cach tinh|tinh nhu the nao|tai sao|vi sao|cho biet|tim hieu|dinh nghia|khai niem|trinh bay|giai thich|so sanh|phan biet|khac nhau nhu the nao|khac gi nhau|khac nhau|giong nhau)\b/g,
         ' ',
       )
       // "Mạch nối song song" is a common redundant phrasing of "mạch song song".

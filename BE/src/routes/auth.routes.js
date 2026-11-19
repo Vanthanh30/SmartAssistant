@@ -1,9 +1,9 @@
-import { authRateLimit } from '../../middlewares/rateLimit.js';
+import { authRateLimit } from '../middlewares/rateLimit.js';
 import { Router } from 'express';
-import { requireAuth, requireOrigin, requireCsrf } from '../../middlewares/auth.js';
-import { loginSchema, registerSchema } from './schema.js';
-import { authController } from './controller.js';
-import { validate } from '../../middlewares/validate.js';
+import { requireAuth, requireOrigin, requireCsrf } from '../middlewares/auth.js';
+import { loginSchema, registerSchema } from '../modules/auth/schema.js';
+import { authController } from '../controllers/auth.controller.js';
+import { validate } from '../middlewares/validate.js';
 
 export function authRoutes(service, config) {
   const router = Router();

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { id } from '../shared/idSchema.js';
+import { id } from '../../shared/idSchema.js';
 import * as oldCalendar from './schema.js';
 import { lessonSchema } from './lessonPlan.js';
 export function studyCalendarRequestSchemas() {

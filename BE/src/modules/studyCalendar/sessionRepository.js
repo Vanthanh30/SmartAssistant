@@ -1,69 +1,244 @@
+import { tables } from '../../shared/baseRepository.js';
+
 // MySQL result tuples and parameter values are preserved at the persistence boundary.
 export const sessionRepository = {
   range(db, parameters, filters) {
     return db.execute(
-      `SELECT b.*,p.dieu_kien_hoc,p.ma_nguoi_dung,d.ma_mon_hoc FROM buoi_hoc b JOIN ke_hoach_hoc p USING(ma_ke_hoach) JOIN tai_lieu d USING(ma_tai_lieu) JOIN mon_hoc m ON m.ma_mon_hoc=p.ma_mon_hoc AND d.ma_mon_hoc=p.ma_mon_hoc WHERE p.ma_nguoi_dung=? AND m.ma_nguoi_dung=? AND b.bat_dau_luc<? AND b.ket_thuc_luc>?${filters.courseId ? ' AND d.ma_mon_hoc=?' : ''}${filters.status ? ' AND b.trang_thai=?' : ''} ORDER BY b.bat_dau_luc,b.ma_buoi_hoc LIMIT 501`,
+      `SELECT 
+        b.*,
+        p.dieu_kien_hoc,
+        p.ma_nguoi_dung,
+        d.ma_mon_hoc 
+      FROM buoi_hoc b 
+      JOIN ke_hoach_hoc p USING(ma_ke_hoach) 
+      JOIN tai_lieu d USING(ma_tai_lieu) 
+      JOIN mon_hoc m ON m.ma_mon_hoc = p.ma_mon_hoc AND d.ma_mon_hoc = p.ma_mon_hoc 
+      WHERE p.ma_nguoi_dung = ? 
+        AND m.ma_nguoi_dung = ? 
+        AND b.bat_dau_luc < ? 
+        AND b.ket_thuc_luc > ?
+        ${filters.courseId ? ' AND d.ma_mon_hoc = ?' : ''}
+        ${filters.status ? ' AND b.trang_thai = ?' : ''} 
+      ORDER BY b.bat_dau_luc, b.ma_buoi_hoc 
+      LIMIT 501`,
       parameters,
     );
   },
+
   planConditions(db, parameters) {
-    return db.execute('SELECT dieu_kien_hoc FROM ke_hoach_hoc WHERE ma_ke_hoach=?', parameters);
+    return tables.plans.findById(db, parameters[0], { columns: ['dieu_kien_hoc'] });
   },
+
   insertPlan(db, parameters) {
-    return db.execute(
-      "INSERT INTO ke_hoach_hoc(ma_nguoi_dung,ma_mon_hoc,ten_ke_hoach,muc_tieu,ngay_bat_dau,ngay_ket_thuc,so_buoi_mong_muon,dieu_kien_hoc,trang_thai) VALUES(?,?,?,?,?,?,?,?,'đã xác nhận')",
-      parameters,
-    );
+    const [
+      ma_nguoi_dung,
+      ma_mon_hoc,
+      ten_ke_hoach,
+      muc_tieu,
+      ngay_bat_dau,
+      ngay_ket_thuc,
+      so_buoi_mong_muon,
+      dieu_kien_hoc,
+    ] = parameters;
+    return tables.plans.insert(db, {
+      ma_nguoi_dung,
+      ma_mon_hoc,
+      ten_ke_hoach,
+      muc_tieu,
+      ngay_bat_dau,
+      ngay_ket_thuc,
+      so_buoi_mong_muon,
+      dieu_kien_hoc,
+      trang_thai: 'đã xác nhận',
+    });
   },
+
   setGoogleEvent(db, parameters) {
-    return db.execute(
-      'UPDATE buoi_hoc SET dinh_danh_su_kien_google=? WHERE ma_buoi_hoc=?',
-      parameters,
-    );
+    return tables.sessions.updateById(db, parameters[1], {
+      dinh_danh_su_kien_google: parameters[0],
+    });
   },
+
   clearGoogleEvent(db, parameters) {
-    return db.execute(
-      'UPDATE buoi_hoc SET dinh_danh_su_kien_google=NULL WHERE ma_buoi_hoc=?',
-      parameters,
-    );
+    return tables.sessions.updateById(db, parameters[0], {
+      dinh_danh_su_kien_google: null,
+    });
   },
+
   saveSyncConditions(db, parameters) {
-    return db.execute('UPDATE ke_hoach_hoc SET dieu_kien_hoc=? WHERE ma_ke_hoach=?', parameters);
+    return tables.plans.updateById(db, parameters[1], {
+      dieu_kien_hoc: parameters[0],
+    });
   },
+
   saveGoogleEvent(db, parameters) {
-    return db.execute(
-      'UPDATE buoi_hoc SET dinh_danh_su_kien_google=? WHERE ma_buoi_hoc=?',
-      parameters,
-    );
+    return tables.sessions.updateById(db, parameters[1], {
+      dinh_danh_su_kien_google: parameters[0],
+    });
   },
+
   requireReconnect(db, parameters) {
-    return db.execute(
-      "UPDATE ket_noi_google SET trang_thai='cần kết nối lại' WHERE ma_nguoi_dung=?",
-      parameters,
-    );
+    return tables.googleConnections.updateById(db, parameters[0], {
+      trang_thai: 'cần kết nối lại',
+    });
   },
+
   findRequestedSessions(db, parameters, ids) {
     return db.execute(
-      `SELECT b.*,p.dieu_kien_hoc,d.ma_mon_hoc FROM buoi_hoc b JOIN ke_hoach_hoc p USING(ma_ke_hoach) JOIN tai_lieu d USING(ma_tai_lieu) WHERE b.ma_buoi_hoc IN (${ids.map(() => '?').join(',')}) AND p.ma_nguoi_dung=?`,
+      `SELECT 
+        b.*,
+        p.dieu_kien_hoc,
+        d.ma_mon_hoc 
+      FROM buoi_hoc b 
+      JOIN ke_hoach_hoc p USING(ma_ke_hoach) 
+      JOIN tai_lieu d USING(ma_tai_lieu) 
+      WHERE b.ma_buoi_hoc IN (${ids.map(() => '?').join(',')}) 
+        AND p.ma_nguoi_dung = ?`,
       parameters,
     );
   },
+
   insertSession(db, parameters) {
-    return db.execute(
-      "INSERT INTO buoi_hoc(ma_buoi_hoc,ma_ke_hoach,ma_tai_lieu,tieu_de,noi_dung_can_hoc,bat_dau_luc,ket_thuc_luc,nhac_truoc_phut,trang_thai) VALUES(?,?,?,?,?,?,?,?,'đã lên lịch')",
-      parameters,
-    );
+    const [
+      ma_buoi_hoc,
+      ma_ke_hoach,
+      ma_tai_lieu,
+      tieu_de,
+      noi_dung_can_hoc,
+      bat_dau_luc,
+      ket_thuc_luc,
+      nhac_truoc_phut,
+    ] = parameters;
+    return tables.sessions.insert(db, {
+      ma_buoi_hoc,
+      ma_ke_hoach,
+      ma_tai_lieu,
+      tieu_de,
+      noi_dung_can_hoc,
+      bat_dau_luc,
+      ket_thuc_luc,
+      nhac_truoc_phut,
+      trang_thai: 'đã lên lịch',
+    });
   },
+
   savePlanConditions(db, parameters) {
-    return db.execute('UPDATE ke_hoach_hoc SET dieu_kien_hoc=? WHERE ma_ke_hoach=?', parameters);
+    return tables.plans.updateById(db, parameters[1], {
+      dieu_kien_hoc: parameters[0],
+    });
   },
+
   updateSession(db, parameters) {
-    return db.execute(
-      'UPDATE buoi_hoc SET ma_ke_hoach=?,ma_tai_lieu=?,tieu_de=?,noi_dung_can_hoc=?,bat_dau_luc=?,ket_thuc_luc=?,nhac_truoc_phut=? WHERE ma_buoi_hoc=?',
-      parameters,
+    const [
+      ma_ke_hoach,
+      ma_tai_lieu,
+      tieu_de,
+      noi_dung_can_hoc,
+      bat_dau_luc,
+      ket_thuc_luc,
+      nhac_truoc_phut,
+      ma_buoi_hoc,
+    ] = parameters;
+    return tables.sessions.updateById(db, ma_buoi_hoc, {
+      ma_ke_hoach,
+      ma_tai_lieu,
+      tieu_de,
+      noi_dung_can_hoc,
+      bat_dau_luc,
+      ket_thuc_luc,
+      nhac_truoc_phut,
+    });
+  },
+
+  setStatus(db, parameters) {
+    return tables.sessions.updateById(db, parameters[1], {
+      trang_thai: parameters[0],
+    });
+  },
+
+  planNotificationState(db, owner) {
+    return tables.plans.find(
+      db,
+      { ma_nguoi_dung: owner },
+      { columns: ['ma_ke_hoach', 'dieu_kien_hoc'], orderBy: 'ma_ke_hoach', forUpdate: true },
     );
   },
-  setStatus(db, parameters) {
-    return db.execute('UPDATE buoi_hoc SET trang_thai=? WHERE ma_buoi_hoc=?', parameters);
+
+  planSessionsForNotifications(db, planId, minEndTime) {
+    return db.execute(
+      `SELECT b.*, d.ma_mon_hoc 
+       FROM buoi_hoc b 
+       JOIN tai_lieu d USING(ma_tai_lieu) 
+       WHERE b.ma_ke_hoach = ? 
+         AND b.ket_thuc_luc >= ?`,
+      [planId, minEndTime],
+    );
+  },
+
+  distinctPlanOwnersAfter(pool, after) {
+    return pool.execute(
+      `SELECT DISTINCT ma_nguoi_dung 
+       FROM ke_hoach_hoc 
+       WHERE ma_nguoi_dung > ? 
+       ORDER BY ma_nguoi_dung 
+       LIMIT 50`,
+      [after],
+    );
+  },
+
+  upcomingPushSessions(db, planId, from, to) {
+    return db.execute(
+      `SELECT b.*, d.ma_mon_hoc, m.ten_mon_hoc 
+       FROM buoi_hoc b 
+       JOIN tai_lieu d USING(ma_tai_lieu) 
+       JOIN mon_hoc m ON m.ma_mon_hoc = d.ma_mon_hoc 
+       WHERE b.ma_ke_hoach = ? 
+         AND b.bat_dau_luc >= ? 
+         AND b.bat_dau_luc <= ? 
+         AND b.trang_thai = 'đã lên lịch' 
+       ORDER BY b.bat_dau_luc`,
+      [planId, from, to],
+    );
+  },
+
+  deleteCancelledSession(db, sessionId, owner) {
+    return db.execute(
+      `DELETE b 
+       FROM buoi_hoc b 
+       JOIN ke_hoach_hoc p USING(ma_ke_hoach) 
+       WHERE b.ma_buoi_hoc = ? 
+         AND p.ma_nguoi_dung = ?`,
+      [sessionId, owner],
+    );
+  },
+
+  findDeletedSessionRequest(db, owner, requestId) {
+    return db.execute(
+      `SELECT ma_ke_hoach 
+       FROM ke_hoach_hoc 
+       WHERE ma_nguoi_dung = ? 
+         AND JSON_CONTAINS_PATH(dieu_kien_hoc, 'one', ?) 
+       LIMIT 1`,
+      [owner, `$.deletedSessions."${requestId}"`],
+    );
+  },
+
+  syncCandidateSessions(pool, owner) {
+    return pool.execute(
+      `SELECT 
+        b.*,
+        p.dieu_kien_hoc,
+        d.ma_mon_hoc 
+      FROM buoi_hoc b 
+      JOIN ke_hoach_hoc p USING(ma_ke_hoach) 
+      JOIN tai_lieu d USING(ma_tai_lieu) 
+      JOIN mon_hoc m ON m.ma_mon_hoc = p.ma_mon_hoc 
+      WHERE p.ma_nguoi_dung = ? 
+        AND m.ma_nguoi_dung = ? 
+        AND d.ma_mon_hoc = p.ma_mon_hoc 
+      ORDER BY b.bat_dau_luc DESC 
+      LIMIT 501`,
+      [owner, owner],
+    );
   },
 };

@@ -1,4 +1,4 @@
-import { json, missing } from '../shared/repository.js';
+import { json, missing } from '../../shared/repository.js';
 import { AppError } from '../../shared/AppError.js';
 
 export async function sessionPracticeScope(repo, owner, course, input) {

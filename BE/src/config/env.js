@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import { resolve } from 'node:path';
 
-dotenv.config({ path: fileURLToPath(new URL('../../.env', import.meta.url)), quiet: true });
+dotenv.config({ path: fileURLToPath(new URL('../../.env', import.meta.url)), override: true, quiet: true });
 export function loadConfig(env = process.env) {
   const schema = z.object({
     WEB_PUSH_PUBLIC_KEY: z.string().default(''), WEB_PUSH_PRIVATE_KEY: z.string().default(''), WEB_PUSH_SUBJECT: z.string().default(''),

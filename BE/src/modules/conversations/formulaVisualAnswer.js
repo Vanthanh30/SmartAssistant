@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { structured } from './aiService.js';
 import { responsesCaller } from '../../integrations/llm/caller.js';
 import { cloudBuffer } from '../../integrations/cloudinary.js';
-import { artifactStore } from '../shared/artifacts.js';
+import { artifactStore } from '../../shared/artifacts.js';
 
 const schema = {
   type: 'object',

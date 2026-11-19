@@ -1,4 +1,4 @@
-import { sendData } from '../../shared/AppError.js';
+import { sendData } from '../shared/AppError.js';
 export function courseController(service) {
   return {
     remove: async (req, res) =>

@@ -1,4 +1,4 @@
-import { learningText, topicHeading } from './sourceText.js';
+import { learningText, topicHeading } from '../../helpers/sourceText.js';
 
 // Accept complete single-line equalities only. Multi-line fractions and lost
 // subscripts are not reconstructed from the extraction stream.
@@ -47,6 +47,15 @@ export function formulaVariants(fact, pool, seed) {
       prompt: `Áp dụng ${fact.formula}: cho ${first} = ${a} và ${second} = ${b} (các đơn vị tương thích). ${output} bằng bao nhiêu?`,
       answer: String(value), distractors: [String(value + a), String(value + b + a), String(value - 1)],
       explanation: `Áp dụng công thức nguồn ${fact.formula}: ${output} = ${a} × ${b} = ${value}. Các giá trị đầu vào là dữ kiện luyện tập, không phải số liệu trích từ PDF.` });
+  }
+  const quotient = fact.formula.match(/^([A-Za-z])\s*=\s*([A-Za-zΔλδθρν])\s*\/\s*([A-Za-zΔλδθρν])$/u);
+  if (quotient && new Set(quotient.slice(1)).size === 3) {
+    const [, output, num, den] = quotient;
+    const b = 2 + seed % 5; const res = 3 + seed % 7; const a = b * res;
+    variants.push({ type: 'calculation',
+      prompt: `Áp dụng ${fact.formula}: cho ${num} = ${a} và ${den} = ${b} (các đơn vị tương thích). ${output} bằng bao nhiêu?`,
+      answer: String(res), distractors: [String(a * b), String(res + b), String(Math.max(1, res - 1))],
+      explanation: `Áp dụng công thức nguồn ${fact.formula}: ${output} = ${a} / ${b} = ${res}.` });
   }
   return variants;
 }

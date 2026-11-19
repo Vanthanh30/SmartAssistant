@@ -3,7 +3,7 @@ import { performance } from 'node:perf_hooks';
 import '../src/config/env.js';
 import { createPool } from '../src/config/db.js';
 import { retrieveDocumentSources, mapRetrievedSource } from '../src/rag/documentRetrieval.js';
-import { artifactStore } from '../src/modules/shared/artifacts.js';
+import { artifactStore } from '../src/shared/artifacts.js';
 import { ragClient } from '../src/rag/client.js';
 import { questionParts } from '../src/modules/conversations/queryTerms.js';
 import { groundedAi } from '../src/modules/conversations/aiService.js';

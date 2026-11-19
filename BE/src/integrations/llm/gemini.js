@@ -123,13 +123,24 @@ export function geminiCaller(config, { fetchImpl = globalThis.fetch, wait = dela
     if (!['', '/input_tokens'].includes(path))
       throw new AppError(500, 'LLM_INVALID_OPERATION', 'Thao tác AI không hợp lệ.');
     const signal = suppliedSignal || AbortSignal.timeout(config.LLM_TIMEOUT_MS || 60000);
-    const request = geminiRequest(body, config),
-      count = path === '/input_tokens';
-    const model = `models/${config.LLM_MODEL}`;
-    const payload = count ? { generateContentRequest: { model, ...request } } : request;
-    const url = `https://generativelanguage.googleapis.com/v1beta/${model}:${count ? 'countTokens' : 'generateContent'}`;
-    let data;
-    for (let attempt = 0; attempt < 2; attempt++) {
+    const count = path === '/input_tokens';
+    const fallbackModel =
+      config.SUMMARY_FALLBACK_MODEL &&
+      /^gemini-[a-zA-Z0-9._-]+$/.test(config.SUMMARY_FALLBACK_MODEL) &&
+      config.SUMMARY_FALLBACK_MODEL !== config.LLM_MODEL
+        ? config.SUMMARY_FALLBACK_MODEL
+        : null;
+    const attemptModels = fallbackModel
+      ? [config.LLM_MODEL, config.LLM_MODEL, fallbackModel]
+      : [config.LLM_MODEL, config.LLM_MODEL, config.LLM_MODEL];
+    let data,
+      activeModel = config.LLM_MODEL;
+    for (let attempt = 0; attempt < attemptModels.length; attempt++) {
+      activeModel = attemptModels[attempt];
+      const request = geminiRequest(body, { ...config, LLM_MODEL: activeModel });
+      const model = `models/${activeModel}`;
+      const payload = count ? { generateContentRequest: { model, ...request } } : request;
+      const url = `https://generativelanguage.googleapis.com/v1beta/${model}:${count ? 'countTokens' : 'generateContent'}`;
       let response;
       try {
         response = await fetchImpl(url, {
@@ -156,14 +167,13 @@ export function geminiCaller(config, { fetchImpl = globalThis.fetch, wait = dela
       }
       if (response.ok) break;
       const error = providerError(response.status, data);
-      // Only retry explicit rate rejection or a safe token-count request. Never
-      // replay generation after timeout/network/5xx with unknown billing state.
-      if (
-        attempt === 0 &&
-        (error.code === 'LLM_RATE_LIMITED' || (count && response.status >= 500))
-      ) {
+      const retryable =
+        error.code === 'LLM_RATE_LIMITED' ||
+        response.status === 503 ||
+        (count && response.status >= 500);
+      if (attempt < attemptModels.length - 1 && retryable) {
         try {
-          await wait(1000, undefined, { signal });
+          await wait(1000 * (attempt + 1), undefined, { signal });
         } catch {
           throw new AppError(504, 'LLM_TIMEOUT', 'Trợ lý AI đã hết thời gian xử lý.');
         }
@@ -207,7 +217,7 @@ export function geminiCaller(config, { fetchImpl = globalThis.fetch, wait = dela
       throw new AppError(502, 'LLM_INVALID_RESPONSE', 'Gemini chưa trả nội dung hợp lệ.');
     return {
       status: 'completed',
-      model: data.modelVersion || config.LLM_MODEL,
+      model: data.modelVersion || activeModel,
       output: [{ role: 'assistant', content: [{ type: 'output_text', text }] }],
       usage: {
         input_tokens: data.usageMetadata?.promptTokenCount,

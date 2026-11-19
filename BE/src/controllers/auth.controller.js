@@ -1,4 +1,4 @@
-import { sendData } from '../../shared/AppError.js';
+import { sendData } from '../shared/AppError.js';
 export function authController(service, config) {
   const suffix = 'v16';
   const cookieOptions = {

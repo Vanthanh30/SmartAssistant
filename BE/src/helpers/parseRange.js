@@ -1,4 +1,4 @@
-import { AppError } from '../../shared/AppError.js';
+import { AppError } from '../shared/AppError.js';
 export function parseRange(header, size) {
   if (!header) return null;
   const match = /^bytes=(\d*)-(\d*)$/.exec(header);

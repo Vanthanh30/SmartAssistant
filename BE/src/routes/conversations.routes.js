@@ -1,13 +1,13 @@
-import { requireOrigin, requireCsrf } from '../../middlewares/auth.js';
-import { validate } from '../../middlewares/validate.js';
-import { studentRateLimit } from '../../middlewares/rateLimit.js';
+import { requireOrigin, requireCsrf } from '../middlewares/auth.js';
+import { validate } from '../middlewares/validate.js';
+import { studentRateLimit } from '../middlewares/rateLimit.js';
 import { idParams } from '../shared/idSchema.js';
 import { studentRouter } from '../shared/studentRouter.js';
-import { conversationsRequestSchemas } from './requestSchema.js';
-import { historyQuerySchema, transcriptQuerySchema } from './schema.js';
-import { sourceService } from '../documents/sourceService.js';
-import { conversationService } from './service.js';
-import { conversationController } from './controller.js';
+import { conversationsRequestSchemas } from '../modules/conversations/requestSchema.js';
+import { historyQuerySchema, transcriptQuerySchema } from '../modules/conversations/schema.js';
+import { sourceService } from '../modules/documents/sourceService.js';
+import { conversationService } from '../modules/conversations/service.js';
+import { conversationController } from '../controllers/conversations.controller.js';
 
 export function conversationRoutes(pool, auth, config, services = {}) {
   const router = studentRouter(auth, config, ['/conversations', '/courses']);

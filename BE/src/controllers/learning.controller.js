@@ -1,4 +1,4 @@
-import { sendData } from '../../shared/AppError.js';
+import { sendData } from '../shared/AppError.js';
 
 export function learningController(learning) {
   const owner = (req) => req.auth.user.id;
