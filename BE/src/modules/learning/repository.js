@@ -55,7 +55,11 @@ export const learningRepository = {
         (SELECT COUNT(DISTINCT j.id) 
          FROM cau_hoi_on_tap q 
          JOIN JSON_TABLE(q.nguon_tham_khao, '$.sources[*]' COLUMNS(id VARCHAR(64) PATH '$.ma_doan_goc')) j 
-         WHERE q.ma_bai_on_tap = b.ma_bai_on_tap) AS source_count 
+         WHERE q.ma_bai_on_tap = b.ma_bai_on_tap) AS source_count,
+        (SELECT COUNT(*) FROM lan_lam_bai a WHERE a.ma_bai_on_tap = b.ma_bai_on_tap AND a.trang_thai = 'hoàn thành') AS completed_attempts,
+        (SELECT a.diem FROM lan_lam_bai a WHERE a.ma_bai_on_tap = b.ma_bai_on_tap AND a.trang_thai = 'hoàn thành' ORDER BY a.bat_dau_luc ASC LIMIT 1) AS first_score,
+        (SELECT a.diem FROM lan_lam_bai a WHERE a.ma_bai_on_tap = b.ma_bai_on_tap AND a.trang_thai = 'hoàn thành' ORDER BY a.bat_dau_luc DESC LIMIT 1) AS latest_score,
+        (SELECT MAX(a.diem) FROM lan_lam_bai a WHERE a.ma_bai_on_tap = b.ma_bai_on_tap AND a.trang_thai = 'hoàn thành') AS best_score
       FROM bai_on_tap b 
       WHERE b.ma_mon_hoc = ? 
         AND b.trang_thai <> 'đã lưu trữ' 
@@ -171,12 +175,35 @@ export const learningRepository = {
       `SELECT 
         a.*,
         (SELECT COUNT(*) FROM cau_hoi_on_tap WHERE ma_bai_on_tap = a.ma_bai_on_tap) AS total,
-        (SELECT COUNT(*) FROM chi_tiet_lam_bai WHERE ma_lan_lam_bai = a.ma_lan_lam_bai AND tra_loi_dung = 1) AS correct 
+        (SELECT COUNT(*) FROM chi_tiet_lam_bai WHERE ma_lan_lam_bai = a.ma_lan_lam_bai AND tra_loi_dung = 1) AS correct,
+        (SELECT ROUND(AVG(CASE muc_do_ghi_nho WHEN 'dễ' THEN 100 WHEN 'tốt' THEN 80 WHEN 'khó' THEN 40 WHEN 'học lại' THEN 0 ELSE NULL END), 2)
+         FROM chi_tiet_lam_bai WHERE ma_lan_lam_bai = a.ma_lan_lam_bai) AS retention_score
       FROM lan_lam_bai a 
       WHERE a.ma_bai_on_tap = ? 
         AND a.ma_nguoi_dung = ? 
       ORDER BY a.bat_dau_luc DESC 
       LIMIT 50`,
+      parameters,
+    );
+  },
+
+  completedAttemptsWithAnswers(db, parameters) {
+    return db.execute(
+      `SELECT 
+        a.ma_lan_lam_bai,
+        a.diem,
+        a.bat_dau_luc,
+        a.hoan_thanh_luc,
+        c.ma_cau_hoi,
+        c.tra_loi_nguoi_dung,
+        c.tra_loi_dung,
+        c.muc_do_ghi_nho
+      FROM lan_lam_bai a
+      JOIN chi_tiet_lam_bai c USING(ma_lan_lam_bai)
+      WHERE a.ma_bai_on_tap = ?
+        AND a.ma_nguoi_dung = ?
+        AND a.trang_thai = 'hoàn thành'
+      ORDER BY a.bat_dau_luc ASC, a.ma_lan_lam_bai ASC`,
       parameters,
     );
   },

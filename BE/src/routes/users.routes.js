@@ -15,6 +15,7 @@ export function userRoutes(pool, auth, config) {
   router.use(requireAuth(auth, config), requireRole('student'), noStore);
   const mutate = [requireOrigin(config), requireCsrf];
   router.get('/me', controller.get);
+  router.get('/me/overview', controller.overview);
   router.patch('/me', ...mutate, validate(profileSchema), controller.patch);
   router.get('/me/avatar', controller.avatar);
   router.post('/me/avatar', ...mutate, avatarRateLimit(), avatarUpload(), controller.upload);

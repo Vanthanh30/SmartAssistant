@@ -19,6 +19,7 @@ import { ProfilePage } from "../features/profile/ProfilePage.jsx";
 import { CoursesPage } from "../features/courses/CoursesPage.jsx";
 import { CoursePage } from "../features/courses/CoursePage.jsx";
 import { StudyPage } from "../features/learning/StudyPage.jsx";
+import { StudentOverviewPage } from "../features/overview/StudentOverviewPage.jsx";
 import { HistoryPage } from "../features/history/HistoryPage.jsx";
 import { HistoryDetailPage } from "../features/history/HistoryDetailPage.jsx";
 import { AdminUsersPage } from "../features/admin/users/AdminUsersPage.jsx";
@@ -57,6 +58,7 @@ export function App() {
               </Suspense>
             }
           />
+          <Route path="/app/overview" element={<StudentOverviewPage />} />
           <Route path="/app/courses" element={<CoursesPage />} />
           <Route path="/app/courses/:courseId" element={<CoursePage />} />
           <Route path="/app/learning/:setId" element={<StudyPage />} />

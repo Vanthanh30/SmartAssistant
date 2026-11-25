@@ -46,6 +46,7 @@ export function AccountLayout({ role }) {
     { to: '/admin/users', label: 'Người dùng', icon: Users },
     { to: '/admin/documents', label: 'Tài liệu hệ thống', icon: Files },
   ] : [
+    { to: '/app/overview', label: 'Tổng quan học tập', icon: LayoutDashboard },
     { to: '/app/courses', label: 'Môn học của tôi', icon: BookOpen },
     { to: '/app/study-calendar', label: 'Lịch học', icon: CalendarDays },
     { to: '/app/history', label: 'Lịch sử hỏi đáp', icon: History },
@@ -66,7 +67,7 @@ export function AccountLayout({ role }) {
     <a className="skip-link" href="#main-content">Đến nội dung chính</a>
     {mobileOpen && <button className="sidebar-backdrop" aria-label="Đóng điều hướng" onClick={() => setMobileOpen(false)}/>}
     <aside ref={sidebar} id="account-sidebar" className={`sidebar ${mobileOpen ? 'mobile-open' : ''}`} aria-label="Thanh điều hướng" inert={isMobile && !mobileOpen}>
-      <div className="sidebar-brand"><Brand compact={collapsed}/><button className="icon-button mobile-close" aria-label="Đóng điều hướng" onClick={() => setMobileOpen(false)}><X size={20}/></button></div>
+      <div className="sidebar-brand"><Brand to={role === 'admin' ? '/admin/dashboard' : '/app/overview'} compact={collapsed}/><button className="icon-button mobile-close" aria-label="Đóng điều hướng" onClick={() => setMobileOpen(false)}><X size={20}/></button></div>
       <p className="nav-caption">{role === 'admin' ? 'QUẢN TRỊ HỆ THỐNG' : 'KHÔNG GIAN CỦA BẠN'}</p>
       <nav aria-label={role === 'admin' ? 'Điều hướng quản trị' : 'Điều hướng học sinh'}>{items.map(item => <NavLink key={item.to} to={item.to} title={collapsed ? item.label : undefined} onClick={() => setMobileOpen(false)} className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}><item.icon size={20} aria-hidden="true"/><span>{item.label}</span></NavLink>)}</nav>
       <div className="sidebar-bottom">

@@ -35,14 +35,32 @@ export const decorate = (b) => {
     moveHistory: scope.moveHistory || [],
   };
 };
+const HAS_VI_DIACRITIC_RE = /[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]/iu;
+
+function readableSessionTitle(b) {
+  const rawTitle = String(b.tieu_de || '').trim();
+  const topics = (b.lesson?.topics || []).map((t) => String(t?.title || '').trim()).filter(Boolean);
+  const looksTruncated = /(?:\.\.\.|…)$/.test(rawTitle);
+  const missingDiacritics =
+    !HAS_VI_DIACRITIC_RE.test(rawTitle) && topics.some((t) => HAS_VI_DIACRITIC_RE.test(t));
+  if (topics.length > 0 && (missingDiacritics || looksTruncated)) {
+    const joined = topics.slice(0, 2).join(' · ');
+    if (joined.length > rawTitle.replace(/(?:\.\.\.|…)$/, '').trim().length || missingDiacritics) {
+      return joined.slice(0, 200);
+    }
+  }
+  return rawTitle || 'Buổi học theo kế hoạch';
+}
+
 export const dto = (b) => ({
   id: String(b.ma_buoi_hoc),
   planId: String(b.ma_ke_hoach),
   courseId: String(b.ma_mon_hoc),
+  ...(b.ten_mon_hoc ? { courseName: b.ten_mon_hoc } : {}),
   documentId: String(b.ma_tai_lieu),
   pageFrom: b.trang_bat_dau,
   pageTo: b.trang_ket_thuc,
-  title: b.tieu_de,
+  title: readableSessionTitle(b),
   goal: b.noi_dung_can_hoc,
   lesson: b.lesson || null,
   movedAt: b.movedAt || null,
@@ -51,6 +69,7 @@ export const dto = (b) => ({
   end: new Date(b.ket_thuc_luc).toISOString(),
   reminderMinutes: b.nhac_truoc_phut,
   status: b.trang_thai,
+  completionThreshold: 70,
   googleSync: !!b.dinh_danh_su_kien_google,
   syncStatus: !b.dinh_danh_su_kien_google
     ? 'local'

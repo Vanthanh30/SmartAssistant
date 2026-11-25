@@ -48,7 +48,7 @@ export function loadConfig(env = process.env) {
     LLM_PROVIDER: z.enum(['gemini', 'openai']).default('gemini'),
     LLM_MODEL: z.string().trim().max(200).default(''), OPENAI_API_KEY: z.string().trim().default(''),
     GEMINI_API_KEY: z.string().trim().default(''),
-    GEMINI_THINKING_LEVEL: z.enum(['', 'low', 'medium', 'high']).default(''),
+    GEMINI_THINKING_LEVEL: z.enum(['', 'minimal', 'low', 'medium', 'high']).default(''),
     SUMMARY_FALLBACK_MODEL: z.string().trim().regex(/^(?:gemini-[a-zA-Z0-9._-]+)?$/).default(''),
     SUMMARY_MODEL: z.string().trim().regex(/^(?:gemini-[a-zA-Z0-9._-]+)?$/).default(''),
     SUMMARY_TIMEOUT_MS: z.coerce.number().int().min(1000).max(120000).default(45000),

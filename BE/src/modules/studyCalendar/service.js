@@ -23,6 +23,7 @@ import {
 import { ownedEvent, eventPayload } from './google/eventMapper.js';
 import { lessonPlanner } from './lessonPlan.js';
 import { mapRetrievedSource } from '../../rag/documentRetrieval.js';
+export const SESSION_COMPLETION_MIN_SCORE = 70;
 const normalize = (s) => ({
   ...s,
   start: new Date(Math.floor(+new Date(s.start) / 1000) * 1000).toISOString(),
@@ -558,7 +559,13 @@ export function studyCalendarService(
     async remove(actor, id, version) {
       const row = await get(actor.user.id, id);
       assertDeletableSession(row, version);
-      if (row.dinh_danh_su_kien_google) await sync(actor, id, 'delete', version);
+      if (row.dinh_danh_su_kien_google) {
+        try {
+          await sync(actor, id, 'delete', version);
+        } catch {
+          await sessionRepository.clearGoogleEvent(pool, [id]);
+        }
+      }
       return mutate(actor, async (db) =>
         deleteCancelledSession(db, actor.user.id, await get(actor.user.id, id, db), version),
       );
@@ -650,6 +657,26 @@ export function studyCalendarService(
       return mutate(actor, async (db) => {
         const b = await get(actor.user.id, id, db);
         checkVersion(b, version);
+        if (status === 'completed' && b.trang_thai !== 'completed') {
+          const [rows] = await sessionRepository.bestQuizScore(db, [actor.user.id, String(id)]);
+          const bestScore = rows[0]?.best_score == null ? null : Number(rows[0].best_score);
+          if (bestScore === null) {
+            throw new AppError(
+              422,
+              'SESSION_QUIZ_REQUIRED',
+              `Cần hoàn thành bài Quiz của buổi học với tối thiểu ${SESSION_COMPLETION_MIN_SCORE}% (${SESSION_COMPLETION_MIN_SCORE}/100 điểm) để hoàn thành buổi học.`,
+              { bestScore: null, requiredScore: SESSION_COMPLETION_MIN_SCORE },
+            );
+          }
+          if (bestScore < SESSION_COMPLETION_MIN_SCORE) {
+            throw new AppError(
+              422,
+              'SESSION_SCORE_TOO_LOW',
+              `Điểm Quiz cao nhất của buổi học hiện là ${Math.round(bestScore)}% (cần tối thiểu ${SESSION_COMPLETION_MIN_SCORE}%) để hoàn thành buổi học.`,
+              { bestScore, requiredScore: SESSION_COMPLETION_MIN_SCORE },
+            );
+          }
+        }
         if (b.trang_thai !== status) await sessionRepository.setStatus(db, [toDb(status), id]);
         return dto(await get(actor.user.id, id, db));
       });

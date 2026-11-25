@@ -156,6 +156,20 @@ export const sessionRepository = {
     });
   },
 
+  bestQuizScore(db, parameters) {
+    return db.execute(
+      `SELECT MAX(a.diem) AS best_score
+       FROM lan_lam_bai a
+       JOIN bai_on_tap b ON b.ma_bai_on_tap = a.ma_bai_on_tap
+       WHERE a.ma_nguoi_dung = ?
+         AND a.trang_thai = 'hoàn thành'
+         AND b.loai_bai = 'trắc nghiệm'
+         AND b.trang_thai <> 'đã lưu trữ'
+         AND JSON_UNQUOTE(JSON_EXTRACT(b.cau_hinh_tao, '$.sessionId')) = ?`,
+      parameters,
+    );
+  },
+
   planNotificationState(db, owner) {
     return tables.plans.find(
       db,
@@ -166,9 +180,10 @@ export const sessionRepository = {
 
   planSessionsForNotifications(db, planId, minEndTime) {
     return db.execute(
-      `SELECT b.*, d.ma_mon_hoc 
+      `SELECT b.*, d.ma_mon_hoc, m.ten_mon_hoc 
        FROM buoi_hoc b 
        JOIN tai_lieu d USING(ma_tai_lieu) 
+       JOIN mon_hoc m ON m.ma_mon_hoc = d.ma_mon_hoc 
        WHERE b.ma_ke_hoach = ? 
          AND b.ket_thuc_luc >= ?`,
       [planId, minEndTime],

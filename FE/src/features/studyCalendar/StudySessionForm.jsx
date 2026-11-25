@@ -13,8 +13,8 @@ export function StudySessionForm({session,initialSlot,courses,csrfToken,onClose,
   const body={requestId:value.requestId,courseId:value.courseId,title:value.title,goal:value.goal,start:fromInput(value.start),end:fromInput(value.end),reminderMinutes:value.reminderMinutes,googleSync:value.googleSync,...(value.lesson?{lesson:value.lesson}:{}),...(value.documentId?{documentId:value.documentId,pageFrom:value.pageFrom,pageTo:value.pageTo}:{})};
   return calendarWrite(session?`/lich-hoc/${session.id}`:'/lich-hoc',session?{version:session.version,session:body}:body,csrfToken,session?'PATCH':'POST');
  },onSuccess:()=>{onSaved();onClose();}});
- return <Modal open onOpenChange={open=>{if(!open&&!mutation.isPending)onClose();}} title={session?'Sửa buổi học':'Thêm buổi học'} description="Thời gian Việt Nam; buổi mới phải ở tương lai, tối đa 24 giờ. Lịch được kiểm tra trùng trước khi lưu.">
+ return <Modal open onOpenChange={open=>{if(!open&&!mutation.isPending)onClose();}} title={session?'Sửa buổi học':'Thêm buổi học'} description="Chọn môn học, tài liệu và khung giờ học phù hợp.">
  <form className="calendar-session-form" onSubmit={e=>{e.preventDefault();mutation.mutate();}}><fieldset disabled={mutation.isPending}><SessionFields value={value} onChange={setValue} courses={courses}/>
- <p className="hint">Nhắc đúng giờ luôn có trong ứng dụng. Khi đóng app, chỉ Google nhắc những buổi đã đồng bộ.</p>
+ <p className="hint">Hệ thống tự kiểm tra để không trùng với các buổi học đã có trên lịch.</p>
  <CalendarError error={mutation.error}/><div className="actions"><Button type="submit" variant="primary">{mutation.isPending?'Đang lưu…':'Lưu buổi học'}</Button><Button onClick={onClose}>Đóng</Button></div></fieldset></form></Modal>;
 }

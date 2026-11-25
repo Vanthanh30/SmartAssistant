@@ -50,9 +50,9 @@ export function retrieveDocumentSources(
   config,
   { call = ragClient(config), files = artifactStore(config), logger = log } = {},
 ) {
-  let cachedKeyword = null,
-    keywordBuild = null,
-    batchSupported = true;
+  const keywordCache = new Map(),
+    keywordBuilds = new Map();
+  let batchSupported = true;
   // Cache rankings only. Authorization, index version and source content are rechecked per request.
   const searchCache = new Map();
   return async (owner, course, query, limit = 20, documents, resources) => {
@@ -152,12 +152,11 @@ export function retrieveDocumentSources(
       )
       .digest('hex');
     const keywordStarted = performance.now();
-    const cacheHit = cachedKeyword?.key === fingerprint;
+    const cacheHit = keywordCache.has(fingerprint);
     if (!cacheHit) {
-      if (keywordBuild) await keywordBuild;
-      if (cachedKeyword?.key !== fingerprint) {
-        cachedKeyword = null;
-        keywordBuild = (async () => {
+      if (keywordBuilds.has(fingerprint)) await keywordBuilds.get(fingerprint);
+      if (!keywordCache.has(fingerprint)) {
+        const buildPromise = (async () => {
           const keyword = new KeywordIndex();
           try {
             for (let i = 0; i < allowed.length; i += 256)
@@ -165,20 +164,22 @@ export function retrieveDocumentSources(
                 const scopedSource = clipSessionSource(mapRetrievedSource(row), resources);
                 if (scopedSource) keyword.add(String(row.ma_doan_tai_lieu), scopedSource.content);
               }
-            cachedKeyword = { key: fingerprint, index: keyword };
+            if (keywordCache.size >= 32) keywordCache.delete(keywordCache.keys().next().value);
+            keywordCache.set(fingerprint, keyword);
           } catch (error) {
             if (error.code !== 'KEYWORD_BUDGET') throw error;
-            cachedKeyword = { key: fingerprint, index: null };
+            keywordCache.set(fingerprint, null);
           }
         })();
+        keywordBuilds.set(fingerprint, buildPromise);
         try {
-          await keywordBuild;
+          await buildPromise;
         } finally {
-          keywordBuild = null;
+          keywordBuilds.delete(fingerprint);
         }
       }
     }
-    const keyword = cachedKeyword?.key === fingerprint ? cachedKeyword.index : null;
+    const keyword = keywordCache.get(fingerprint) ?? null;
     timings.keywordBuildMs = performance.now() - keywordStarted;
     const searchStarted = performance.now(),
       queries = plan.items.map((item) => item.query);

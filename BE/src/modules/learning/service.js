@@ -86,6 +86,145 @@ export function learningService(pool, config, { generate } = {}) {
       ),
     };
   }
+  const memoryScore = (m) =>
+    m === 'easy' || m === 'dễ'
+      ? 100
+      : m === 'good' || m === 'tốt'
+        ? 80
+        : m === 'hard' || m === 'khó'
+          ? 40
+          : m === 'again' || m === 'học lại'
+            ? 0
+            : null;
+
+  async function computeProgress(owner, setId, kind, items, db = pool) {
+    const [rows] = await learningRepository.completedAttemptsWithAnswers(db, [setId, owner]);
+    if (!rows.length) {
+      return {
+        completedAttempts: 0,
+        firstScore: null,
+        latestScore: null,
+        bestScore: null,
+        scoreDelta: null,
+        deltaFromPrevious: null,
+        trend: [],
+        improvedItems: [],
+        weakItems: [],
+        masteredCount: 0,
+      };
+    }
+    const attemptsMap = new Map();
+    for (const row of rows) {
+      const aid = String(row.ma_lan_lam_bai);
+      if (!attemptsMap.has(aid)) {
+        attemptsMap.set(aid, {
+          id: aid,
+          rawScore: row.diem == null ? null : Number(row.diem),
+          startedAt: row.bat_dau_luc,
+          completedAt: row.hoan_thanh_luc,
+          answers: new Map(),
+        });
+      }
+      attemptsMap.get(aid).answers.set(String(row.ma_cau_hoi), {
+        correct: row.tra_loi_dung === 1,
+        memory: fromDb(row.muc_do_ghi_nho),
+        memScore: memoryScore(row.muc_do_ghi_nho),
+      });
+    }
+    const attemptList = [...attemptsMap.values()].map((att, idx) => {
+      let score = att.rawScore;
+      if (score == null && kind === 'flashcards') {
+        const vals = [...att.answers.values()].map((v) => v.memScore).filter((v) => v != null);
+        score = vals.length ? Number((vals.reduce((a, b) => a + b, 0) / vals.length).toFixed(2)) : 0;
+      }
+      return { ...att, attemptNumber: idx + 1, score: score ?? 0 };
+    });
+    const scores = attemptList.map((a) => a.score);
+    const firstScore = scores[0];
+    const latestScore = scores.at(-1);
+    const prevScore = scores.length >= 2 ? scores.at(-2) : null;
+    const bestScore = Math.max(...scores);
+    const scoreDelta =
+      scores.length >= 2 ? Number((latestScore - firstScore).toFixed(2)) : null;
+    const deltaFromPrevious =
+      prevScore != null ? Number((latestScore - prevScore).toFixed(2)) : null;
+
+    const improvedItems = [];
+    const weakItems = [];
+    let masteredCount = 0;
+    const latestAtt = attemptList.at(-1);
+    const prevAtt = attemptList.length >= 2 ? attemptList.at(-2) : null;
+
+    for (const [idx, item] of items.entries()) {
+      const itemId = String(item.id || item.ma_cau_hoi);
+      const prompt = item.prompt || item.noi_dung_cau_hoi;
+      const historyForItem = attemptList
+        .map((a) => a.answers.get(itemId))
+        .filter(Boolean);
+      const latestAns = latestAtt.answers.get(itemId);
+      const prevAns = prevAtt?.answers.get(itemId);
+      if (!latestAns) continue;
+
+      if (kind === 'quiz') {
+        const failCount = historyForItem.filter((h) => !h.correct).length;
+        const recentTwoGood =
+          historyForItem.length >= 2 &&
+          historyForItem.slice(-2).every((h) => h.correct);
+        if (recentTwoGood || (historyForItem.length === 1 && latestAns.correct)) {
+          masteredCount++;
+        }
+        if (prevAns && !prevAns.correct && latestAns.correct) {
+          improvedItems.push({ itemId, position: idx + 1, prompt });
+        }
+        if (!latestAns.correct || failCount >= 2) {
+          weakItems.push({
+            itemId,
+            position: idx + 1,
+            prompt,
+            failCount,
+          });
+        }
+      } else {
+        if ((latestAns.memScore ?? 0) >= 80) masteredCount++;
+        if (
+          prevAns &&
+          (latestAns.memScore ?? 0) > (prevAns.memScore ?? 0) &&
+          (latestAns.memScore ?? 0) >= 80
+        ) {
+          improvedItems.push({ itemId, position: idx + 1, prompt });
+        }
+        if ((latestAns.memScore ?? 0) <= 40) {
+          const hardCount = historyForItem.filter((h) => (h.memScore ?? 0) <= 40).length;
+          weakItems.push({
+            itemId,
+            position: idx + 1,
+            prompt,
+            failCount: hardCount,
+          });
+        }
+      }
+    }
+
+    return {
+      completedAttempts: attemptList.length,
+      firstScore,
+      latestScore,
+      bestScore,
+      scoreDelta,
+      deltaFromPrevious,
+      masteredCount,
+      totalItems: items.length,
+      trend: attemptList.slice(-8).map((a) => ({
+        id: a.id,
+        attemptNumber: a.attemptNumber,
+        score: a.score,
+        completedAt: a.completedAt,
+      })),
+      improvedItems: improvedItems.slice(0, 10),
+      weakItems: weakItems.slice(0, 10),
+    };
+  }
+
   async function attemptDetail(owner, id, db = pool) {
     const r = studyAssistantRepository(db),
       a = await r.attempt(owner, id),
@@ -94,6 +233,13 @@ export function learningService(pool, config, { generate } = {}) {
       owner,
       String(a.ma_bai_on_tap),
       new Set(answers.map((v) => String(v.ma_cau_hoi))),
+      db,
+    );
+    const progress = await computeProgress(
+      owner,
+      String(a.ma_bai_on_tap),
+      set.kind,
+      set.items,
       db,
     );
     return {
@@ -112,6 +258,7 @@ export function learningService(pool, config, { generate } = {}) {
         locked: true,
       })),
       set,
+      progress,
     };
   }
   async function saveAnswer(db, owner, attemptId, input) {
@@ -182,8 +329,13 @@ export function learningService(pool, config, { generate } = {}) {
           throw new AppError(409, 'REQUEST_CONFLICT', 'Mã yêu cầu đã dùng với nội dung khác.');
         return detail(actor.user.id, id);
       }
+      const autoTopicTitle =
+        input.topics?.length
+          ? `${input.topics.slice(0, 2).join('; ')}${input.topics.length > 2 ? ` (+${input.topics.length - 2} mục)` : ''}`.slice(0, 150)
+          : input.topic || null;
       const title =
         input.title ||
+        autoTopicTitle ||
         (input.kind === 'quiz' ? 'Trắc nghiệm ôn tập từ tài liệu' : 'Thẻ ghi nhớ ôn tập');
       let generated;
       async function loadSources(db) {
@@ -430,7 +582,10 @@ export function learningService(pool, config, { generate } = {}) {
               ? ((100 * answers.filter((v) => v.tra_loi_dung === 1).length) / items.length).toFixed(
                   2,
                 )
-              : null;
+              : (
+                  answers.reduce((sum, v) => sum + (memoryScore(v.muc_do_ghi_nho) ?? 0), 0) /
+                  Math.max(1, items.length)
+                ).toFixed(2);
           await learningRepository.completeAttempt(db, [score, id]);
         }
       });
@@ -441,7 +596,12 @@ export function learningService(pool, config, { generate } = {}) {
       const [rows] = await learningRepository.listAttempts(pool, [id, owner]);
       return rows.map((a) => ({
         id: String(a.ma_lan_lam_bai),
-        score: a.diem == null ? null : Number(a.diem),
+        score:
+          a.diem != null
+            ? Number(a.diem)
+            : a.retention_score != null
+              ? Number(a.retention_score)
+              : null,
         correctCount: Number(a.correct),
         totalQuestions: Number(a.total),
         startedAt: a.bat_dau_luc,

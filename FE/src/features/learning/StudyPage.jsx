@@ -41,6 +41,94 @@ function formatQuestionParts(rawPrompt = '') {
   return { instruction, statement };
 }
 
+function ProgressReport({ progress, kind, onSelectItem }) {
+  if (!progress || progress.completedAttempts < 1) return null;
+  const label = kind === 'quiz' ? 'điểm' : '% độ thuộc bài';
+  const delta = progress.scoreDelta;
+  const prevDelta = progress.deltaFromPrevious;
+  return (
+    <div className="study-progress-report" role="region" aria-label="Đo lường độ tiến bộ">
+      <div className="study-progress-header">
+        <h4>Đo lường độ tiến bộ ({progress.completedAttempts} lượt hoàn thành)</h4>
+        {delta != null && (
+          <span className={`study-progress-badge ${delta > 0 ? 'is-positive' : delta < 0 ? 'is-negative' : 'is-neutral'}`}>
+            {delta > 0 ? `Tiến bộ +${delta}% so với lần đầu` : delta < 0 ? `Giảm ${delta}% so với lần đầu` : 'Giữ nguyên mức điểm so với lần đầu'}
+          </span>
+        )}
+      </div>
+      <div className="study-progress-metrics">
+        <div className="study-metric-card">
+          <small>Lần đầu tiên</small>
+          <strong>{progress.firstScore ?? 0} {label}</strong>
+        </div>
+        <div className="study-metric-card">
+          <small>Lần gần nhất</small>
+          <strong>
+            {progress.latestScore ?? 0} {label}
+            {prevDelta != null && prevDelta !== 0 ? ` (${prevDelta > 0 ? '+' : ''}${prevDelta}%)` : ''}
+          </strong>
+        </div>
+        <div className="study-metric-card">
+          <small>Cao nhất</small>
+          <strong>{progress.bestScore ?? 0} {label}</strong>
+        </div>
+        <div className="study-metric-card">
+          <small>Mức độ nắm vững</small>
+          <strong>{progress.masteredCount}/{progress.totalItems} mục</strong>
+        </div>
+      </div>
+      {progress.trend?.length > 1 && (
+        <div className="study-progress-trend">
+          <small>Biểu đồ tiến trình qua các lần làm:</small>
+          <div className="study-trend-bars">
+            {progress.trend.map((t) => (
+              <div key={t.id} className="study-trend-item">
+                <div className="study-trend-bar-track">
+                  <div className="study-trend-bar-fill" style={{ height: `${Math.max(8, Math.min(100, t.score))}%` }} />
+                </div>
+                <strong>{Math.round(t.score)}%</strong>
+                <span>Lần {t.attemptNumber}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+      {progress.improvedItems?.length > 0 && (
+        <div className="study-progress-group is-improved">
+          <h5>Các câu/thẻ đã khắc phục & tiến bộ ở lượt này ({progress.improvedItems.length})</h5>
+          <ul>
+            {progress.improvedItems.map((item) => (
+              <li key={item.itemId}>
+                <button type="button" className="study-progress-jump" onClick={() => onSelectItem(item.position - 1)}>
+                  <span className="study-progress-jump-badge">Mục {item.position}</span>
+                  <span className="study-progress-jump-text">{item.prompt}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {progress.weakItems?.length > 0 && (
+        <div className="study-progress-group is-weak">
+          <h5>Các câu/thẻ cần ôn kỹ thêm ({progress.weakItems.length})</h5>
+          <ul>
+            {progress.weakItems.map((item) => (
+              <li key={item.itemId}>
+                <button type="button" className="study-progress-jump" onClick={() => onSelectItem(item.position - 1)}>
+                  <span className="study-progress-jump-badge">
+                    Mục {item.position}{item.failCount >= 2 ? ` · Chưa đạt ${item.failCount} lần` : ''}
+                  </span>
+                  <span className="study-progress-jump-text">{item.prompt}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function StudyPage() { const {setId}=useParams(); const [params]=useSearchParams(); return <StudyContent key={`${setId}:${params.get('attempt')??''}`} setId={setId}/>; }
 export function StudyContent({setId, embedded = false}) {
   const {data:auth}=useAuth(); const supportsLearningAttempts=(auth.schemaVersion===16); const client=useQueryClient(); const [params,updateParams]=useSearchParams(); const attemptParam=embedded?'studyAttempt':'attempt'; const attemptId=params.get(attemptParam);
@@ -70,11 +158,11 @@ export function StudyContent({setId, embedded = false}) {
   function sources(item) {return <div className="study-actions study-answer-sources">{item.citations.map((source,i)=><Button key={i} onClick={()=>{setCitation(source);setCitationItem(item.id);}}><Quote size={15} aria-hidden="true"/>{source.fileName} · tr. {source.pageFrom}{source.pageTo !== source.pageFrom ? `–${source.pageTo}` : ''}{source.sourceDeleted?' (nguồn không còn sẵn sàng)':''}</Button>)}</div>;}
   return <section className={`study-panel study-player${embedded?' study-player--embedded':''}`}>{!embedded&&<Link to={`/app/courses/${data.courseId}`}>← Về môn học</Link>}<SectionHeading icon={Layers} eyebrow={data.kind==='quiz'?'ÔN TẬP · QUIZ':'ÔN TẬP · FLASHCARD'} title={data.title}/><p>{data.kind==='quiz'?'Quiz trắc nghiệm':'Flashcard'} · {data.itemCount} mục · dựa trên {data.sourceCount} trích đoạn. {data.source==='manual'?'Thẻ do bạn tự nhập.':data.source==='rules'||data.model?.startsWith('document-rules-')?'Tạo từ tài liệu bằng quy tắc.':`Mô hình: ${data.model||'chưa xác định'}. Cần đối chiếu nguồn.`}</p>
     {data.kind==='flashcards' ? card ? <><p aria-live="polite">Thẻ {index+1}/{items.length} · {flipped?'Mặt sau':'Mặt trước'}</p><button type="button" className="study-flashcard" aria-pressed={flipped} disabled={start.isPending} onClick={()=>{if(supportsLearningAttempts&&!activeAttempt&&!start.isPending)start.mutate();setFlipped(v=>!v);}}><span key={`${card.id}:${flipped}`} className="study-flashcard-face">{flipped?card.answer:card.prompt}</span><small className="study-flashcard-hint">{flipped?'Bấm vào thẻ để xem câu hỏi':'Bấm vào thẻ để xem đáp án'}</small></button>
-      {completed&&<div className="study-memory-summary" role="status"><h3>Tổng kết lượt học</h3><p>Đã đánh giá {activeAttempt.answers.length}/{items.length} thẻ.</p><div className="study-memory-summary-counts">{[['again','Học lại'],['hard','Khó'],['good','Nhớ'],['easy','Rất nhớ']].map(([memory,label])=><button type="button" className={`study-memory-summary--${memory}`} key={memory} onClick={()=>setSummaryGroup(summaryGroup===memory?null:memory)}>{label}<strong>{activeAttempt.answers.filter(answer=>answer.memory===memory).length}</strong></button>)}</div>{summaryGroup&&<div className="study-memory-card-list"><h4>{[['again','Học lại'],['hard','Khó'],['good','Nhớ'],['easy','Rất nhớ']].find(([memory])=>memory===summaryGroup)?.[1]} · thẻ đã đánh giá</h4>{activeAttempt.answers.filter(answer=>answer.memory===summaryGroup).map(answer=>{const item=items.find(candidate=>candidate.id===answer.itemId);return item?<button type="button" key={item.id} onClick={()=>{setIndex(items.indexOf(item));setFlipped(true);setCitation(null);}}><strong>{item.prompt}</strong><span>{item.answer}</span></button>:null;})}{!activeAttempt.answers.some(answer=>answer.memory===summaryGroup)&&<p>Không có thẻ ở mức này.</p>}</div>}<Button variant="primary" disabled={start.isPending} onClick={()=>start.mutate()}>{start.isPending?'Đang bắt đầu…':'Học lại'}</Button>{start.isError&&<p role="alert">{start.error.message}</p>}</div>}
+      {completed&&<div className="study-memory-summary" role="status"><h3>Tổng kết lượt học</h3><p>Đã đánh giá {activeAttempt.answers.length}/{items.length} thẻ.</p><div className="study-memory-summary-counts">{[['again','Học lại'],['hard','Khó'],['good','Nhớ'],['easy','Rất nhớ']].map(([memory,label])=><button type="button" className={`study-memory-summary--${memory}`} key={memory} onClick={()=>setSummaryGroup(summaryGroup===memory?null:memory)}>{label}<strong>{activeAttempt.answers.filter(answer=>answer.memory===memory).length}</strong></button>)}</div>{summaryGroup&&<div className="study-memory-card-list"><h4>{[['again','Học lại'],['hard','Khó'],['good','Nhớ'],['easy','Rất nhớ']].find(([memory])=>memory===summaryGroup)?.[1]} · thẻ đã đánh giá</h4>{activeAttempt.answers.filter(answer=>answer.memory===summaryGroup).map(answer=>{const item=items.find(candidate=>candidate.id===answer.itemId);return item?<button type="button" key={item.id} onClick={()=>{setIndex(items.indexOf(item));setFlipped(true);setCitation(null);}}><strong>{item.prompt}</strong><span>{item.answer}</span></button>:null;})}{!activeAttempt.answers.some(answer=>answer.memory===summaryGroup)&&<p>Không có thẻ ở mức này.</p>}</div>}<ProgressReport progress={activeAttempt.progress} kind="flashcards" onSelectItem={(idx)=>{setIndex(idx);setFlipped(true);setCitation(null);}}/><Button variant="primary" disabled={start.isPending} onClick={()=>start.mutate()}>{start.isPending?'Đang bắt đầu…':'Học lại'}</Button>{start.isError&&<p role="alert">{start.error.message}</p>}</div>}
       <div className="study-actions"><Button disabled={index===0} onClick={()=>{setIndex(i=>i-1);setFlipped(false);setCitation(null);}}>Thẻ trước</Button><Button disabled={index>=items.length-1} onClick={()=>{setIndex(i=>i+1);setFlipped(false);setCitation(null);}}>Thẻ sau</Button><Button disabled={start.isPending} onClick={()=>{if(completed)start.mutate();else {setIndex(0);setFlipped(false);setCitation(null);}}}>{completed?'Học lượt mới':'Học lại'}</Button></div>{start.isError&&<p role="alert">{start.error.message}</p>}{flipped&&sources(card)}{supportsLearningAttempts&&flipped&&activeAttempt&&!completed&&<div className="study-actions study-memory-actions" aria-label="Đánh giá mức độ ghi nhớ">{['again','hard','good','easy'].map((memory,i)=><Button className={`study-memory-button study-memory-button--${memory}`} key={memory} disabled={confirm.isPending||activeAttempt.answers.some(a=>a.itemId===card.id)} onClick={()=>confirm.mutate({itemId:card.id,memory})}><span>{['Học lại','Khó','Nhớ','Rất nhớ'][i]}</span><small>{['Chưa nhớ · ôn sớm','Cần thêm lượt xem','Đã nhớ câu trả lời','Nhớ rất rõ'][i]}</small></Button>)}{activeAttempt.answers.length===items.length&&<Button className="study-memory-complete" disabled={submit.isPending} onClick={()=>submit.mutate([])}>Hoàn thành lượt học</Button>}</div>}{confirm.isError&&<p role="alert">{confirm.error.message}</p>}{submit.isError&&<p role="alert">{submit.error.message}</p>}</> : <p>Bộ học không có thẻ.</p> : <>
       {!attemptId&&<><p>Mỗi câu có một đáp án đúng. Bỏ qua câu được tính sai. Điểm tính trên thang 100. Đáp án và nguồn mở sau khi nộp.</p><Button variant="primary" disabled={start.isPending} onClick={()=>start.mutate()}>{start.isPending?'Đang bắt đầu…':'Bắt đầu làm quiz'}</Button>{start.isError&&<p role="alert">{start.error.message}</p>}</>}
       {attemptId&&(attempt.isPending?<p role="status">Đang tải lần làm bài…</p>:attempt.isError?<p role="alert">{attempt.error.message} <Button onClick={()=>attempt.refetch()}>Thử lại</Button></p>:!activeAttempt?<p role="alert">Lần làm bài không thuộc bộ học này.</p>:<>
-        {completed&&<p className="study-result" role="status">Kết quả: {activeAttempt.correctCount}/{activeAttempt.totalQuestions} câu đúng · {activeAttempt.score}/100 điểm</p>}
+        {completed&&<><p className="study-result" role="status">Kết quả: {activeAttempt.correctCount}/{activeAttempt.totalQuestions} câu đúng · {activeAttempt.score}/100 điểm</p><ProgressReport progress={activeAttempt.progress} kind="quiz" onSelectItem={(idx)=>{setIndex(idx);setCitation(null);}}/></>}
         <form onSubmit={event=>{event.preventDefault();if(!submission.current)submission.current=items.map(item=>({itemId:item.id,choice:Object.hasOwn(answers,item.id)?answers[item.id]:(activeAttempt.answers.find(a=>a.itemId===item.id)?.choice??null)}));setSubmissionLocked(true);submit.mutate(submission.current);}}>
           <div className="quiz-progress" aria-live="polite"><span>Câu {index+1}/{items.length}</span><span>{completed?'Xem đáp án':`${Object.values(answers).filter(v=>v!==null).length} câu đã chọn`}</span><progress aria-label="Tiến độ câu hỏi" value={index+1} max={items.length}/></div>
           {items.slice(index,index+1).map((item)=>{const i=index;

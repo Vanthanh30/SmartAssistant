@@ -12,6 +12,7 @@ import {
   Clock3,
   CheckCircle2,
   ArrowRight,
+  Plus,
 } from "lucide-react";
 import { api } from "../../lib/api.js";
 import { useAuth } from "../auth/useAuth.js";
@@ -140,6 +141,17 @@ export function StudyCalendarPage() {
         </div>
         <div className="actions">
           <BulkGoogleSync sessions={sessions} auth={auth} onChanged={refresh} />
+          <Button
+            onClick={() =>
+              setForm({
+                mode: "create",
+                initialSlot: courseId ? { courseId } : null,
+              })
+            }
+          >
+            <Plus size={18} />
+            Thêm buổi học
+          </Button>
           <Button variant="primary" onClick={() => setChat(true)}>
             <Sparkles size={18} />
             Lên lịch qua chat
@@ -324,10 +336,37 @@ export function StudyCalendarPage() {
                   view={view}
                   sessions={sessions}
                   onSelect={setSelected}
+                  onCreate={(slot) => {
+                    const now = localNow();
+                    let startDt = DateTime.fromISO(slot.start, { zone: ZONE });
+                    if (startDt <= now) {
+                      const nextHour = now.plus({ hours: 1 }).startOf("hour");
+                      startDt =
+                        startDt.hasSame(now, "day")
+                          ? nextHour
+                          : startDt.set({
+                              hour: nextHour.hour,
+                              minute: 0,
+                              second: 0,
+                              millisecond: 0,
+                            });
+                      if (startDt <= now) startDt = nextHour;
+                    }
+                    setForm({
+                      mode: "create",
+                      initialSlot: {
+                        ...(courseId ? { courseId } : {}),
+                        start: startDt.toUTC().toISO(),
+                        end: startDt.plus({ minutes: 60 }).toUTC().toISO(),
+                      },
+                    });
+                  }}
                 />
               </Suspense>
               <p className="calendar-hub-help">
-                Chọn một buổi để xem nội dung, bắt đầu học hoặc dời lịch.
+                Bấm vào ô giờ trống trên lịch hoặc nút{" "}
+                <strong>Thêm buổi học</strong> để bổ sung buổi lẻ · Chọn buổi đã
+                có để vào học hoặc dời lịch.
               </p>
               <div
                 className="calendar-color-legend"
@@ -434,7 +473,8 @@ export function StudyCalendarPage() {
       )}
       {form && (
         <StudySessionForm
-          session={form}
+          session={form.mode === "edit" ? form.session : null}
+          initialSlot={form.mode === "create" ? form.initialSlot : null}
           courses={courses.data || []}
           csrfToken={auth.csrfToken}
           onClose={() => setForm(null)}
@@ -449,7 +489,7 @@ export function StudyCalendarPage() {
           onClose={() => setSelected(null)}
           onSaved={refresh}
           onEdit={() => {
-            setForm(selected);
+            setForm({ mode: "edit", session: selected });
             setSelected(null);
           }}
         />

@@ -93,6 +93,8 @@ class Pipeline:
                 torch.set_num_threads(4)
                 self.model = SentenceTransformer(self.config['model'], revision=self.config['revision'],
                                                 device='cpu', trust_remote_code=False)
+                # Warm up PyTorch CPU kernels at startup so the first user query does not pay a 1-5s JIT penalty.
+                self.model.encode(['query: warmup'], normalize_embeddings=True, show_progress_bar=False)
             return self.model
 
     def contract(self):

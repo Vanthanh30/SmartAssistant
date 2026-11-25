@@ -46,10 +46,45 @@ export function useStudyReminders(auth) {
         auth.csrfToken,
         id ? "PATCH" : "POST",
       ),
-    onSuccess: () =>
+    onMutate: async (id) => {
+      const qKey = [...calendarKey(owner), "notifications"];
+      await client.cancelQueries({ queryKey: qKey });
+      client.setQueryData(qKey, (old) => {
+        if (!old?.pages) return old;
+        return {
+          ...old,
+          pages: old.pages.map((page) => {
+            const notifications = (page.notifications || []).map((n) =>
+              id == null || n.id === id ? { ...n, read: true } : n,
+            );
+            const unreadCount =
+              id == null
+                ? 0
+                : Math.max(
+                    0,
+                    (page.unreadCount || 0) -
+                      ((page.notifications || []).some((n) => n.id === id && !n.read) ? 1 : 0),
+                  );
+            return { ...page, notifications, unreadCount };
+          }),
+        };
+      });
+    },
+    onSuccess: (data) => {
+      if (data && Array.isArray(data.notifications)) {
+        const qKey = [...calendarKey(owner), "notifications"];
+        client.setQueryData(qKey, (old) => {
+          if (!old?.pages?.length) return old;
+          return {
+            ...old,
+            pages: [data, ...old.pages.slice(1)],
+          };
+        });
+      }
       client.invalidateQueries({
         queryKey: [...calendarKey(owner), "notifications"],
-      }),
+      });
+    },
   });
   useEffect(() => {
     if (!visible || !inbox.data) return;
@@ -134,6 +169,7 @@ export function useStudyReminders(auth) {
         const due = +new Date(notification.dueAt);
         if (
           !notification.read &&
+          (notification.kind === "before" || notification.kind === "start") &&
           notification.session.status === "planned" &&
           now >= due &&
           now - due <= 300000 &&

@@ -20,6 +20,7 @@ import {
   regenerateSummary,
   normalizeUserQuestion,
   understandFromSources,
+  isCasualQuestion,
 } from './questionUnderstanding.js';
 import { isStudyGuidance } from './studyGuidance.js';
 import { documentSummaries } from '../documents/summaryService.js';
@@ -290,26 +291,31 @@ export function conversationService(
           stage = next;
           stageStarted = performance.now();
         };
-        const followup = resolveFollowup(normalizeUserQuestion(input.question), history);
-        let query = followup.needsClarification
-          ? input.question
-          : documents.length && followup.query === normalizeUserQuestion(input.question)
-            ? await ai.rewrite(followup.query, history)
-            : followup.query;
+        const answerMode = input.answerMode || 'auto';
+        const casual = answerMode !== 'documents' && isCasualQuestion(input.question);
+        const followup = casual
+          ? { query: input.question, needsClarification: false }
+          : resolveFollowup(normalizeUserQuestion(input.question), history);
+        let query =
+          casual || followup.needsClarification || answerMode === 'general'
+            ? input.question
+            : documents.length && followup.query === normalizeUserQuestion(input.question)
+              ? await ai.rewrite(followup.query, history)
+              : followup.query;
         advanceStage(isDocumentSummary(query) ? 'summary' : 'retrieval');
         const summary =
-          !input.sessionId && isDocumentSummary(query)
+          !casual && answerMode !== 'general' && !input.sessionId && isDocumentSummary(query)
             ? await summarize(db, actor, String(h.ma_mon_hoc), documents, regenerateSummary(query))
             : null;
         let sources = summary
           ? summary.sources
-          : (followup.needsClarification
+          : (casual || answerMode === 'general' || followup.needsClarification
               ? []
               : await retrieve(
                   actor.user.id,
                   String(h.ma_mon_hoc),
                   query,
-                  20,
+                  config.RAG_TOP_K || 6,
                   documents,
                   lessonResources,
                 )
@@ -322,7 +328,7 @@ export function conversationService(
                   s.score >= config.RAG_SCORE_THRESHOLD),
             );
         let clarification, interpretation;
-        if (!summary && !isStudyGuidance(query) && !followup.needsClarification && sources.length) {
+        if (!casual && answerMode !== 'general' && !summary && !isStudyGuidance(query) && !followup.needsClarification && sources.length) {
           const understood = understandFromSources(query, sources);
           if (understood.clarification) clarification = understood.clarification;
           else if (understood.changes.length && understood.query !== query) {
@@ -338,7 +344,7 @@ export function conversationService(
                   actor.user.id,
                   String(h.ma_mon_hoc),
                   query,
-                  20,
+                  config.RAG_TOP_K || 6,
                   documents,
                   lessonResources,
                 )
@@ -381,7 +387,10 @@ export function conversationService(
                   model: null,
                   verification: 'không đủ ngữ cảnh',
                 }
-              : await ai.answer(query, sources, history));
+              : await ai.answer(query, sources, history, {
+                  answerMode,
+                  courseName: h.ten_mon_hoc,
+                }));
         if (answer.sources.some((s) => !sources.some((p) => p.chunkId === s.chunkId)))
           throw new AppError(502, 'INVALID_CITATION', 'Nguồn trả lời ngoài phạm vi.');
         let blocks = answer.answer
@@ -467,7 +476,11 @@ export function conversationService(
             }
           }
         }
-        if (answer.status === 'answered') {
+        if (
+          answer.status === 'answered' &&
+          /công thức|biểu thức/i.test(query) &&
+          answer.sources.some((s) => /[\uFFFD\uE000-\uF8FF]/u.test(s.content))
+        ) {
           const direct = presentationBlocks(answer.answer, answer.sources).filter(
             (b) => b.type === 'formula_image' && b.source,
           );

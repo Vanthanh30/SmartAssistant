@@ -7,7 +7,7 @@ import { sessionRepository } from './sessionRepository.js';
 import { tables } from '../../shared/baseRepository.js';
 
 const retention = 30 * 86400000;
-// Delivery identity deliberately excludes Google sync and completion revisions.
+// Keep reminderKey identical across API and worker processes so snapshots never diverge.
 export const reminderKey = (s) =>
   createHash('sha256')
     .update(JSON.stringify([s.id, s.title, s.goal, s.start, s.end, s.reminderMinutes]))
@@ -107,6 +107,10 @@ export async function notificationInboxForDb(db, owner, now, readId, cursor) {
       new Date(+now - retention),
     );
     const sessions = rows.map((b) => dto(decorate({ ...b, dieu_kien_hoc: conditions })));
+    const courseBySessionId = new Map(
+      sessions.filter((s) => s.courseName).map((s) => [s.id, s.courseName]),
+    );
+    const titleBySessionId = new Map(sessions.map((s) => [s.id, s.title]));
     const state = reconcileNotifications(
       structuredClone(conditions.notifications || {}),
       sessions,
@@ -124,7 +128,21 @@ export async function notificationInboxForDb(db, owner, now, readId, cursor) {
         dieu_kien_hoc: JSON.stringify(conditions),
       });
     }
-    all.push(...state.items);
+    all.push(
+      ...state.items.map((item) => {
+        const courseName = item.session?.courseName || courseBySessionId.get(item.session?.id);
+        const latestTitle = titleBySessionId.get(item.session?.id) || item.title;
+        return {
+          ...item,
+          title: latestTitle,
+          session: {
+            ...item.session,
+            title: latestTitle,
+            ...(courseName ? { courseName } : {}),
+          },
+        };
+      }),
+    );
   }
   if (readId && !found) throw missing();
   all.sort((a, b) => b.dueAt.localeCompare(a.dueAt) || a.id.localeCompare(b.id));

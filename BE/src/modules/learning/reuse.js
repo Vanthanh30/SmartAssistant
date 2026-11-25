@@ -5,7 +5,7 @@ export function learningFingerprint(input, snapshot, config) {
   return createHash('sha256')
     .update(
       JSON.stringify([
-        'hybrid-learning-v1',
+        'hybrid-learning-v2',
         ...(input.topic || input.topics ? ['focused-practice-v2'] : []),
         config.LLM_PROVIDER,
         config.LLM_MODEL,

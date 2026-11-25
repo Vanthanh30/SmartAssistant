@@ -60,7 +60,7 @@ export function ChatPanel({
   const invalidScope =
     documentIds !== null &&
     (documentIds.length === 0 || documentIds.length > 50);
-  const answerMode = "documents";
+  const answerMode = "auto";
   const [failure, setFailure] = useState(null);
   const [request, setRequest] = useState(null);
   const [citation, setCitation] = useState(null);

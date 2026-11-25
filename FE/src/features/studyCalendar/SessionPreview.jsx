@@ -11,6 +11,7 @@ import {
   X,
   ChevronDown,
   ExternalLink,
+  Trash2,
 } from "lucide-react";
 import { useAuth } from "../auth/useAuth.js";
 import { api } from "../../lib/api.js";
@@ -218,6 +219,20 @@ export function SessionDetails({
       )}
       <section className="session-preview-content">
         <h3>Học gì trong buổi này?</h3>
+        {session.lesson?.topics?.length > 0 && (
+          <div className="session-preview-topics">
+            <small className="hint">
+              Các phần / chủ đề trong buổi ({session.lesson.topics.length}):
+            </small>
+            <ul>
+              {session.lesson.topics.map((topic, i) => (
+                <li key={i}>
+                  <strong>{topic.title}</strong>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
         {model.objectives.length ? (
           <ul>
             {model.objectives.map((text, i) => (
@@ -257,18 +272,6 @@ export function SessionDetails({
             )}
           </div>
         )}
-        {session.lesson?.topics?.length > 0 && (
-          <details>
-            <summary>
-              Xem {session.lesson.topics.length} nhóm kiến thức trong buổi
-            </summary>
-            <ul>
-              {session.lesson.topics.map((topic, i) => (
-                <li key={i}>{topic.title}</li>
-              ))}
-            </ul>
-          </details>
-        )}
       </section>
       <div className="session-preview-primary">
         {model.canStudy && (
@@ -286,7 +289,39 @@ export function SessionDetails({
             {moving ? "Đóng phần dời lịch" : "Dời lịch"}
           </Button>
         )}
+        <Button
+          className="session-danger"
+          disabled={busy}
+          onClick={() => setConfirmDelete((v) => !v)}
+        >
+          <Trash2 size={16} />
+          Xóa buổi học
+        </Button>
       </div>
+      {confirmDelete && (
+        <section className="session-delete-panel">
+          <h3>Xóa vĩnh viễn buổi học này?</h3>
+          <p>
+            Buổi học sẽ được gỡ khỏi lịch và thông báo.{" "}
+            {session.googleSync
+              ? "Sự kiện Google của buổi này cũng sẽ được gỡ. "
+              : ""}
+            PDF và các bộ quiz/flashcard đã lưu được giữ nguyên.
+          </p>
+          <div className="actions">
+            <Button disabled={busy} onClick={() => setConfirmDelete(false)}>
+              Giữ lại
+            </Button>
+            <Button
+              className="session-danger"
+              disabled={busy}
+              onClick={() => remove.mutate()}
+            >
+              {remove.isPending ? "Đang xóa…" : "Xác nhận xóa buổi học"}
+            </Button>
+          </div>
+        </section>
+      )}
       {moving && (
         <section className="session-move-panel">
           <h3>Chọn thời gian thay thế</h3>
@@ -351,42 +386,6 @@ export function SessionDetails({
               </Button>
             </div>
           ))}
-        </section>
-      )}
-      {session.status === "cancelled" && (
-        <section className="session-delete-panel">
-          {confirmDelete ? (
-            <>
-              <h3>Xóa vĩnh viễn buổi học?</h3>
-              <p>
-                Buổi học sẽ được gỡ khỏi lịch và thông báo.{" "}
-                {session.googleSync
-                  ? "Sự kiện Google của buổi này cũng sẽ được gỡ trước khi xóa. "
-                  : ""}
-                PDF và các bộ quiz/flashcard đã lưu được giữ nguyên.
-              </p>
-              <div className="actions">
-                <Button disabled={busy} onClick={() => setConfirmDelete(false)}>
-                  Giữ lại
-                </Button>
-                <Button
-                  className="session-danger"
-                  disabled={busy}
-                  onClick={() => remove.mutate()}
-                >
-                  {remove.isPending ? "Đang xóa…" : "Xác nhận xóa buổi học"}
-                </Button>
-              </div>
-            </>
-          ) : (
-            <Button
-              className="session-danger"
-              disabled={busy}
-              onClick={() => setConfirmDelete(true)}
-            >
-              Xóa buổi học
-            </Button>
-          )}
         </section>
       )}
       {model.canEdit && (

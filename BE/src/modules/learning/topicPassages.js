@@ -24,7 +24,7 @@ const fold = (value) =>
     .replace(/\s+/gu, ' ')
     .trim();
 
-const STOP_WORDS = new Set(['thi', 'bai', 'chuong', 'chu', 'de', 'chuyen', 'phan', 'muc', 'va', 'cua', 'cac', 'trong', 've', 'la', 'gi']);
+const STOP_WORDS = new Set(['thi', 'bai', 'chuong', 'chu', 'de', 'chuyen', 'phan', 'muc', 'cau', 'hoi', 'va', 'cua', 'cac', 'trong', 've', 'la', 'gi']);
 
 function topicTokens(text) {
   return (fold(text).match(/[a-z0-9]+/g) || []).filter((w) => !STOP_WORDS.has(w));
@@ -32,7 +32,9 @@ function topicTokens(text) {
 
 function matchesTopic(targetText, topicNeedle, isHeading = false) {
   const foldedTarget = fold(targetText);
-  const cleanNeedle = topicNeedle.replace(/^(?:thi|bai|chuong|chu de|chuyen de|phan|muc)\s+/g, '').trim();
+  const cleanNeedle = topicNeedle
+    .replace(/^(?:cau(?:\s+hoi)?\s+\d+\s*[:.)-]?\s*|thi|bai|chuong|chu de|chuyen de|phan|muc)\s*/g, '')
+    .trim();
   if (!cleanNeedle) return false;
   if (foldedTarget.includes(topicNeedle) || foldedTarget.includes(cleanNeedle)) return true;
   if (!isHeading) return false;
@@ -57,11 +59,11 @@ export function topicRanges(content, topics) {
   if (!topics?.length) return [{ start: 0, end: content.length }];
   const headings = [
     ...content.matchAll(
-      /^\s*(?:#{1,3}\s+|\d+(?:\.\d+)*\s*(?:[.)|])\s+|[IVX]+[.)]\s+|(?:CHƯƠNG|BÀI|CHỦ ĐỀ|CHUYÊN ĐỀ|PHẦN)\s+\d+(?:\s*[-–]\s*\d+)*\s*[:|.-]?\s*)([^\n]+)$/gimu,
+      /^\s*(?:#{1,3}\s+|(?:CÂU(?:\s+HỎI)?|CHƯƠNG|BÀI|CHỦ ĐỀ|CHUYÊN ĐỀ|PHẦN|MỤC|VẤN ĐỀ|CHAPTER|UNIT|LESSON|TOPIC|SECTION|MODULE|PART)\s+\d+(?:\s*[-–]\s*\d+)*\s*[:|.-]?\s*|[IVX]+[.)]\s+|[A-Z][.)]\s+|\d+(?:\.\d+)*\s*(?:[.)|])\s+)([^\n]+)$/gimu,
     ),
   ].filter((m) => {
     const title = m[1].trim();
-    const isMajor = /^\s*(?:#{1,3}\s+|[IVX]+[.)]\s+|\d+\s*\|\s+|(?:CHƯƠNG|BÀI|CHỦ ĐỀ|CHUYÊN ĐỀ|PHẦN)\s)/iu.test(
+    const isMajor = /^\s*(?:#{1,3}\s+|[IVX]+[.)]\s+|[A-Z][.)]\s+|\d+\s*\|\s+|(?:CÂU(?:\s+HỎI)?|CHƯƠNG|BÀI|CHỦ ĐỀ|CHUYÊN ĐỀ|PHẦN|MỤC|VẤN ĐỀ|CHAPTER|UNIT|LESSON|TOPIC|SECTION|MODULE|PART)\s)/iu.test(
       m[0],
     );
     const letters = title.match(/\p{L}/gu) || [];
@@ -71,7 +73,9 @@ export function topicRanges(content, topics) {
   });
   const needles = topics.map(fold).filter(Boolean);
   const matches = headings.filter((match) =>
-    needles.some((topic) => matchesTopic(match[1], topic, true)),
+    needles.some(
+      (topic) => matchesTopic(match[0], topic, true) || matchesTopic(match[1], topic, true),
+    ),
   );
   if (matches.length)
     return matches.map((match) => ({

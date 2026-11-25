@@ -11,7 +11,7 @@ export function learningRequestSchemas() {
       forceNew: z.boolean().default(false),
       sessionId: id.optional(),
       topic: z.string().trim().min(1).max(150).optional(),
-      topics: z.array(z.string().trim().min(1).max(150)).min(1).max(10).optional(),
+      topics: z.array(z.string().trim().min(1).max(150)).min(1).max(24).optional(),
     })
     .superRefine((v, ctx) => {
       if (

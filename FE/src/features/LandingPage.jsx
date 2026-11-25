@@ -1,6 +1,7 @@
-﻿import { Link } from 'react-router-dom';
+import { Link, Navigate } from 'react-router-dom';
 import { ArrowUpRight, BookOpen, Files, Layers, Sparkles, Upload, Quote, History, UserRound, ShieldCheck, Info } from 'lucide-react';
 import { Brand } from '../components/Brand.jsx';
+import { useAuth } from './auth/useAuth.js';
 
 const features = [
   { icon: BookOpen, title: 'Môn học của riêng bạn', description: 'Tạo, tìm và chỉnh sửa môn học để tổ chức PDF theo chủ đề.' },
@@ -16,6 +17,10 @@ const steps = [
   { icon: Quote, title: 'Đặt câu hỏi, mở nguồn', description: 'Hỏi một ý cụ thể trong phần Hỏi đáp. Chọn trích dẫn để mở đúng trang PDF; chuyển sang Quiz & flashcard khi muốn ôn tập.' },
 ];
 export function LandingPage() {
+  const { data: auth } = useAuth();
+  if (auth?.user) {
+    return <Navigate to={auth.user.role === 'admin' ? '/admin/dashboard' : '/app/overview'} replace />;
+  }
   return <div className="landing-page">
     <a className="skip-link" href="#landing-main">Đến nội dung chính</a>
     <header className="landing-header"><Brand/><nav aria-label="Điều hướng giới thiệu"><a href="#getting-started">Cách bắt đầu</a><a href="#study-features">Tính năng</a><Link to="/login">Đăng nhập</Link><Link className="button-link" to="/register">Tạo tài khoản <ArrowUpRight size={17} aria-hidden="true"/></Link></nav></header>

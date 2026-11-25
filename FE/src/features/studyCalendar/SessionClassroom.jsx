@@ -7,6 +7,7 @@ import {
   Layers,
   Target,
   MessageSquare,
+  RefreshCw,
 } from "lucide-react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -50,6 +51,7 @@ function Classroom({ sessionId }) {
     [activeSet, setActiveSet] = useState(null),
     [review, setReview] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
+  const [customCounts, setCustomCounts] = useState({});
   const [requests] = useState(() => ({
     quiz: crypto.randomUUID(),
     flashcards: crypto.randomUUID(),
@@ -99,31 +101,40 @@ function Classroom({ sessionId }) {
     setActiveSet(id);
     setTab("practice");
   }
+  const clampCount = (val, fallback) => {
+    const n = Number.parseInt(val, 10);
+    if (!Number.isFinite(n)) return fallback;
+    return Math.max(2, Math.min(20, n));
+  };
+  const selectedQuizCount = clampCount(customCounts.quiz, lesson?.quizCount ?? 6);
+  const selectedFlashcardCount = clampCount(
+    customCounts.flashcards,
+    lesson?.flashcardCount ?? 6,
+  );
   const generate = useMutation({
-    mutationFn: (kind) => {
-      const existing = practice.data?.find((s) => s.kind === kind);
-      return (
-        existing ||
-        createSet(
-          data.courseId,
-          {
-            requestId: requests[kind],
-            kind,
-            title:
-              `${data.title} · ${kind === "quiz" ? "Quiz" : "Flashcard"}`.slice(
-                0,
-                150,
-              ),
-            count: kind === "quiz" ? lesson.quizCount : lesson.flashcardCount,
-            documentIds: [
-              ...new Set(lesson.resources.map((r) => r.documentId)),
-            ],
-            sessionId,
-            generationMode: "ai",
-            forceNew: false,
-          },
-          auth.csrfToken,
-        )
+    mutationFn: ({ kind, forceNew = false }) => {
+      const sameKindSets = (practice.data || []).filter((s) => s.kind === kind);
+      const existing = sameKindSets[0];
+      if (!forceNew && existing) return existing;
+      const label = kind === "quiz" ? "Quiz" : "Flashcard";
+      const suffix =
+        sameKindSets.length > 0 ? ` · ${label} #${sameKindSets.length + 1}` : ` · ${label}`;
+      const count = kind === "quiz" ? selectedQuizCount : selectedFlashcardCount;
+      return createSet(
+        data.courseId,
+        {
+          requestId: forceNew ? crypto.randomUUID() : requests[kind],
+          kind,
+          title: `${data.title}${suffix}`.slice(0, 150),
+          count,
+          documentIds: [
+            ...new Set(lesson.resources.map((r) => r.documentId)),
+          ],
+          sessionId,
+          generationMode: "ai",
+          forceNew,
+        },
+        auth.csrfToken,
       );
     },
     onSuccess: (result) => {
@@ -154,11 +165,18 @@ function Classroom({ sessionId }) {
         <Link to="/app/study-calendar">Quay lại lịch học</Link>
       </StatusPanel>
     );
-  const latest = (practice.data || [])
+  const completedQuizAttempts = (practice.data || [])
     .filter((s) => s.kind === "quiz")
     .flatMap((s) => s.attempts || [])
     .filter((a) => a.completedAt && a.score !== null)
-    .sort((a, b) => new Date(b.completedAt) - new Date(a.completedAt))[0];
+    .sort((a, b) => new Date(b.completedAt) - new Date(a.completedAt));
+  const latest = completedQuizAttempts[0];
+  const bestQuizScore = completedQuizAttempts.length
+    ? Math.max(...completedQuizAttempts.map((a) => Number(a.score)))
+    : null;
+  const minCompletionScore = data.completionThreshold ?? 70;
+  const meetsCompletion =
+    bestQuizScore !== null && bestQuizScore >= minCompletionScore;
   const missed = data.status === "planned" && new Date(data.end) < new Date(),
     minutes = Math.max(
       1,
@@ -237,21 +255,44 @@ function Classroom({ sessionId }) {
               {lesson.resources.length} phần tài liệu · {lesson.quizCount} câu
               quiz · {lesson.flashcardCount} flashcard
             </p>
-            {latest && (
-              <p>
-                Quiz gần nhất: <strong>{latest.score}/100</strong>
-              </p>
-            )}
-            <p>Xác nhận hoàn thành sau khi bạn đã học xong.</p>
+            <div
+              className={`session-completion-criterion ${meetsCompletion ? "is-passed" : "is-pending"}`}
+            >
+              <strong>Điều kiện hoàn thành: Quiz ≥ {minCompletionScore}%</strong>
+              {bestQuizScore !== null ? (
+                <p>
+                  Điểm cao nhất: <strong>{Math.round(bestQuizScore)}%</strong>
+                  {latest && Math.round(latest.score) !== Math.round(bestQuizScore)
+                    ? ` (gần nhất: ${Math.round(latest.score)}%)`
+                    : ""}
+                  {" · "}
+                  {meetsCompletion
+                    ? "Đã đạt yêu cầu"
+                    : `Cần thêm ${Math.ceil(minCompletionScore - bestQuizScore)}%`}
+                </p>
+              ) : (
+                <p>Chưa nộp bài Quiz nào trong buổi học này.</p>
+              )}
+            </div>
           </div>
           {data.status === "planned" && (
             <Button
               className="session-complete"
-              disabled={complete.isPending}
+              variant={meetsCompletion ? "primary" : undefined}
+              disabled={complete.isPending || !meetsCompletion}
+              title={
+                meetsCompletion
+                  ? "Xác nhận hoàn thành buổi học"
+                  : `Cần đạt tối thiểu ${minCompletionScore}% ở bài Quiz của buổi học`
+              }
               onClick={() => complete.mutate()}
             >
               <CheckCircle2 size={17} />
-              {complete.isPending ? "Đang lưu…" : "Hoàn thành buổi học"}
+              {complete.isPending
+                ? "Đang lưu…"
+                : meetsCompletion
+                  ? "Hoàn thành buổi học"
+                  : `Đạt Quiz ≥ ${minCompletionScore}% để hoàn thành`}
             </Button>
           )}
           {complete.isError && <p role="alert">{complete.error.message}</p>}
@@ -426,34 +467,82 @@ function Classroom({ sessionId }) {
                   {
                     kind: "quiz",
                     title: "Quiz trắc nghiệm",
-                    count: lesson.quizCount,
+                    recommended: lesson.quizCount,
+                    count: selectedQuizCount,
+                    unit: "câu",
                   },
                   {
                     kind: "flashcards",
                     title: "Thẻ ghi nhớ",
-                    count: lesson.flashcardCount,
+                    recommended: lesson.flashcardCount,
+                    count: selectedFlashcardCount,
+                    unit: "thẻ",
                   },
                 ].map((item) => (
                   <article key={item.kind}>
                     <Layers size={23} />
                     <h3>{item.title}</h3>
                     <p>
-                      {item.count}{" "}
                       {item.kind === "quiz"
-                        ? "câu hỏi để kiểm tra và xem giải thích."
-                        : "thẻ để ghi nhớ và tự đánh giá."}
+                        ? `Gồm 2 phần: lý thuyết cốt lõi và bài tập vận dụng (cần đạt ≥ ${minCompletionScore}% để hoàn thành buổi học).`
+                        : "Thẻ lý thuyết cốt lõi từ tài liệu để ghi nhớ nhanh khái niệm, công thức, quy tắc."}
                     </p>
-                    <Button
-                      variant="primary"
-                      disabled={
-                        disabled || generate.isPending || practice.isPending
-                      }
-                      onClick={() => generate.mutate(item.kind)}
-                    >
-                      {practice.data?.some((s) => s.kind === item.kind)
-                        ? "Mở bài đã tạo"
-                        : "Bắt đầu luyện"}
-                    </Button>
+                    <label className="session-practice-count">
+                      <span>
+                        Số {item.unit} muốn tạo{" "}
+                        <small>(gợi ý theo tài liệu: {item.recommended})</small>
+                      </span>
+                      <input
+                        type="number"
+                        min={2}
+                        max={20}
+                        value={customCounts[item.kind] ?? item.recommended}
+                        disabled={disabled || generate.isPending}
+                        onChange={(e) =>
+                          setCustomCounts((prev) => ({
+                            ...prev,
+                            [item.kind]: e.target.value,
+                          }))
+                        }
+                        onBlur={() =>
+                          setCustomCounts((prev) => ({
+                            ...prev,
+                            [item.kind]: clampCount(
+                              prev[item.kind],
+                              item.recommended,
+                            ),
+                          }))
+                        }
+                      />
+                    </label>
+                    <div className="session-practice-actions">
+                      <Button
+                        variant="primary"
+                        disabled={
+                          disabled || generate.isPending || practice.isPending
+                        }
+                        onClick={() =>
+                          generate.mutate({ kind: item.kind, forceNew: false })
+                        }
+                      >
+                        {practice.data?.some((s) => s.kind === item.kind)
+                          ? "Mở bài gần nhất"
+                          : "Bắt đầu luyện"}
+                      </Button>
+                      {practice.data?.some((s) => s.kind === item.kind) && (
+                        <Button
+                          disabled={
+                            disabled || generate.isPending || practice.isPending
+                          }
+                          onClick={() =>
+                            generate.mutate({ kind: item.kind, forceNew: true })
+                          }
+                        >
+                          <RefreshCw size={15} />
+                          Tạo bộ mới
+                        </Button>
+                      )}
+                    </div>
                   </article>
                 ))}
               </div>
@@ -469,33 +558,101 @@ function Classroom({ sessionId }) {
                   <Button onClick={() => practice.refetch()}>Thử lại</Button>
                 </p>
               )}
-              {activeSet && (
-                <section className="session-active-practice">
-                  <div className="session-panel-heading">
-                    <h3>Bài luyện đang mở</h3>
-                    <Button onClick={() => setActiveSet(null)}>
-                      Thu gọn bài luyện
-                    </Button>
-                  </div>
-                  <Suspense fallback={<p>Đang mở bài luyện…</p>}>
-                    <StudyContent key={activeSet} setId={activeSet} embedded />
-                  </Suspense>
-                </section>
-              )}
+              {activeSet && (() => {
+                const activeMeta = practice.data?.find((s) => s.id === activeSet);
+                return (
+                  <section className="session-active-practice">
+                    <div className="session-panel-heading">
+                      <h3>Bài luyện đang mở</h3>
+                      <div className="session-active-practice-actions">
+                        {activeMeta && (
+                          <Button
+                            disabled={disabled || generate.isPending}
+                            onClick={() =>
+                              generate.mutate({
+                                kind: activeMeta.kind,
+                                forceNew: true,
+                              })
+                            }
+                          >
+                            <RefreshCw size={15} />
+                            Tạo bộ mới
+                          </Button>
+                        )}
+                        <Button onClick={() => setActiveSet(null)}>
+                          Thu gọn bài luyện
+                        </Button>
+                      </div>
+                    </div>
+                    <Suspense fallback={<p>Đang mở bài luyện…</p>}>
+                      <StudyContent key={activeSet} setId={activeSet} embedded />
+                    </Suspense>
+                  </section>
+                );
+              })()}
               {!!practice.data?.length && (
-                <details>
-                  <summary>Bài luyện đã lưu trong buổi</summary>
-                  {practice.data.map((s) => (
-                    <p key={s.id}>
-                      <Button onClick={() => openSet(s.id)}>{s.title}</Button> ·{" "}
-                      {s.attempts?.length || 0} lượt học
-                    </p>
-                  ))}
+                <details className="session-saved-practice">
+                  <summary>
+                    <span>Bài luyện đã lưu trong buổi</span>
+                    <span className="session-saved-count">{practice.data.length} bộ</span>
+                  </summary>
+                  <ul className="session-saved-list">
+                    {practice.data.map((s) => {
+                      const isActive = activeSet === s.id;
+                      const completedAttempts = (s.attempts || []).filter(
+                        (a) => a.completedAt && a.score !== null,
+                      );
+                      const bestScore = completedAttempts.length
+                        ? Math.max(...completedAttempts.map((a) => Number(a.score)))
+                        : null;
+                      return (
+                        <li key={s.id}>
+                          <button
+                            type="button"
+                            className={`session-saved-item ${isActive ? "is-active" : ""}`}
+                            onClick={() => openSet(s.id)}
+                          >
+                            <div className="session-saved-item-main">
+                              <div className="session-saved-item-top">
+                                <span
+                                  className={`session-saved-kind ${s.kind === "quiz" ? "is-quiz" : "is-flashcards"}`}
+                                >
+                                  {s.kind === "quiz" ? "Quiz" : "Flashcard"}
+                                </span>
+                                <strong className="session-saved-title">{s.title}</strong>
+                              </div>
+                              <div className="session-saved-meta">
+                                <span>
+                                  {s.itemCount} {s.kind === "quiz" ? "câu" : "thẻ"}
+                                </span>
+                                <span>·</span>
+                                <span>{s.attempts?.length || 0} lượt học</span>
+                                {s.kind === "quiz" && bestScore !== null && (
+                                  <>
+                                    <span>·</span>
+                                    <span
+                                      className={`session-saved-score ${bestScore >= minCompletionScore ? "is-pass" : ""}`}
+                                    >
+                                      Cao nhất {Math.round(bestScore)}%
+                                    </span>
+                                  </>
+                                )}
+                              </div>
+                            </div>
+                            <span className="session-saved-action">
+                              {isActive ? "Đang mở" : "Mở"}
+                              {!isActive && <ArrowRight size={14} />}
+                            </span>
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
                 </details>
               )}
             </>
           )}
-          {(missed || latest?.score < 60) && (
+          {(missed || (latest && latest.score < minCompletionScore)) && (
             <section className="session-adjustment">
               <h3>Điều chỉnh việc học</h3>
               {missed && (
@@ -504,10 +661,9 @@ function Classroom({ sessionId }) {
                   lịch chọn giờ thay thế.
                 </p>
               )}
-              {latest?.score < 60 && (
+              {latest && latest.score < minCompletionScore && (
                 <p>
-                  Quiz gần nhất dưới 60/100. Bạn nên ôn lại nội dung chưa nắm
-                  trước khi sang buổi tiếp theo.
+                  Quiz gần nhất dưới {minCompletionScore}% ({Math.round(latest.score)}/100). Bạn nên ôn lại nội dung chưa nắm và làm lại Quiz đạt tối thiểu {minCompletionScore}% để hoàn thành buổi học.
                 </p>
               )}
               <Button onClick={() => setReview(true)}>

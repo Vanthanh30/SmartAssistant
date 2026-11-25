@@ -18,6 +18,7 @@ export function sessionStudyModel(session) {
     Number.isInteger(to) &&
     from > 0 &&
     to >= from;
+  const pageSpan = validScope ? Math.max(1, to - from + 1) : 1;
   return {
     prepared: false,
     objectives: [session.goal || session.title || "Học nội dung đã lên lịch."],
@@ -41,7 +42,7 @@ export function sessionStudyModel(session) {
           },
         ]
       : [],
-    quizCount: 5,
-    flashcardCount: 5,
+    quizCount: Math.max(4, Math.min(20, Math.round(pageSpan * 2))),
+    flashcardCount: Math.max(4, Math.min(20, Math.round(pageSpan * 2.5))),
   };
 }

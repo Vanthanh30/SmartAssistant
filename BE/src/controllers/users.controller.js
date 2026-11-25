@@ -2,6 +2,7 @@ import { sendData } from '../shared/AppError.js';
 export function userController(service) {
   return {
     get: async (req, res) => sendData(req, res, await service.profile(req.auth.user.id)),
+    overview: async (req, res) => sendData(req, res, await service.overview(req.auth.user.id)),
     patch: async (req, res) =>
       sendData(req, res, await service.update(req.auth.user.id, req.input)),
     upload: async (req, res) =>

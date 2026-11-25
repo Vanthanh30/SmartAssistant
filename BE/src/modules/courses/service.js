@@ -5,13 +5,13 @@ export function courseService(repository) {
     remove: (owner,id) => repository.remove(owner,id),
     async get(owner, id) {
       const row = await repository.get(owner, id);
-      if (!row) throw new AppError(404, 'COURSE_NOT_FOUND', 'Không tìm thấy môn học.');
+      if (!row) throw new AppError(404, 'COURSE_NOT_FOUND');
       return courseDto(row);
     },
     async create(owner, input) { return courseDto(await repository.create(owner, input)); },
     async patch(owner, id, input) {
       const row = await repository.patch(owner, id, input);
-      if (!row) throw new AppError(404, 'COURSE_NOT_FOUND', 'Không tìm thấy môn học.');
+      if (!row) throw new AppError(404, 'COURSE_NOT_FOUND');
       return courseDto(row);
     },
     async list(owner, query) {

@@ -2,7 +2,7 @@ export function questionRequest(attempt) {
   const body = {
     question: attempt.question,
     requestId: attempt.requestId,
-    answerMode: attempt.answerMode || "documents",
+    answerMode: attempt.answerMode || "auto",
   };
   if (attempt.documentIds !== null && attempt.documentIds !== undefined) {
     if (
