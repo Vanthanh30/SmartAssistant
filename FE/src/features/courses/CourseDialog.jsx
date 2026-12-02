@@ -3,15 +3,25 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Modal } from '../../components/Modal.jsx';
+import { Button } from '../../components/ui/Button.jsx';
 import { FormField } from '../../components/FormField.jsx';
 import { useAuth } from '../auth/useAuth.js';
 import { courseSchema } from './schema.js';
 import { Plus, Pencil } from 'lucide-react';
 import { createCourse, updateCourse } from './api.js';
-export function CourseDialog({ course, trigger, onSaved }) {
+export function CourseDialog({ course, trigger, onSaved, compact = false }) {
   const [open, setOpen] = useState(false);
   const triggerButton = useRef(null);
-  return <><button className={course ? 'course-edit' : 'primary'} ref={triggerButton} onClick={() => setOpen(true)}>{course ? <Pencil size={16} aria-hidden="true"/> : <Plus size={18} aria-hidden="true"/>}{trigger}</button>
+  return <>
+    {course && compact ? (
+      <button type="button" className="course-edit" ref={triggerButton} onClick={() => setOpen(true)}>
+        <Pencil size={15} aria-hidden="true"/>{trigger}
+      </button>
+    ) : (
+      <Button variant={course ? undefined : 'primary'} ref={triggerButton} onClick={() => setOpen(true)}>
+        {course ? <Pencil size={17} aria-hidden="true"/> : <Plus size={18} aria-hidden="true"/>}{trigger}
+      </Button>
+    )}
     {open && <CourseEditor course={course} onSaved={onSaved} close={() => { setOpen(false); queueMicrotask(() => triggerButton.current?.focus()); }} />}</>;
 }
 function CourseEditor({ course, close, onSaved }) {
@@ -21,7 +31,7 @@ function CourseEditor({ course, close, onSaved }) {
   const { register, handleSubmit, setError, formState: { errors } } = useForm({ resolver: zodResolver(courseSchema), defaultValues: { name: course?.name ?? '', description: course?.description ?? '' } });
   const mutation = useMutation({
     mutationFn: input => course ? updateCourse(course.id, input, auth.csrfToken) : createCourse(input, auth.csrfToken),
-    onSuccess: async data => { client.setQueryData(['courses', 'detail', auth.user.id, data.id], data); await client.invalidateQueries({ queryKey: ['courses', 'list'] }); onSaved?.(); close(); },
+    onSuccess: async data => { client.setQueryData(['courses', 'detail', auth.user.id, data.id], data); await client.invalidateQueries({ queryKey: ['courses', 'list'] }); onSaved?.(data); close(); },
     onError: error => { for (const [name, message] of Object.entries(error.fields ?? {})) setError(name, { message }); }
   });
   const submit = async input => {

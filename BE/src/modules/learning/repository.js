@@ -100,6 +100,22 @@ export const learningRepository = {
     );
   },
 
+  recentCourseQuizPrompts(db, parameters) {
+    return db.execute(
+      `SELECT q.noi_dung_cau_hoi AS prompt
+       FROM cau_hoi_on_tap q
+       JOIN bai_on_tap b ON b.ma_bai_on_tap = q.ma_bai_on_tap
+       JOIN mon_hoc m ON m.ma_mon_hoc = b.ma_mon_hoc
+       WHERE b.ma_mon_hoc = ?
+         AND m.ma_nguoi_dung = ?
+         AND b.loai_bai = 'trắc nghiệm'
+         AND b.trang_thai <> 'đã lưu trữ'
+       ORDER BY b.ngay_tao DESC, q.thu_tu ASC
+       LIMIT 36`,
+      parameters,
+    );
+  },
+
   insertSet(db, parameters) {
     const [
       ma_bai_on_tap,

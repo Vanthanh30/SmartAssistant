@@ -3,6 +3,10 @@ import { sendData } from '../shared/AppError.js';
 export function learningController(learning) {
   const owner = (req) => req.auth.user.id;
   return {
+    policy: async (req, res) => sendData(req, res,
+      await learning.policy(owner(req), req.ids.courseId)),
+    outline: async (req, res) => sendData(req, res,
+      await learning.outline(owner(req), req.ids.courseId, req.input.documentIds)),
     list: async (req, res) =>
       res.json({
         ...(await learning.list(owner(req), req.ids.courseId, req.filters)),

@@ -3,7 +3,8 @@ export { responsesCaller } from '../../integrations/llm/caller.js';
 import { AppError } from '../../shared/AppError.js';
 import { sourceLayoutPolicy } from '../../rag/sourceLimitations.js';
 import { log } from '../../config/logger.js';
-import { synthesisSources } from './sourceSelection.js';
+import { selectSynthesisContext } from './sourceSelection.js';
+import { groupedSourceContext, SOURCE_GROUPING_RULES } from './sourceGrouping.js';
 import {
   groundedPrompt,
   casualPrompt,
@@ -22,8 +23,7 @@ const schema = {
   },
 };
 
-export function llmProvider(config) {
-  const caller = responsesCaller(config);
+export function llmProvider(config, { caller = responsesCaller(config) } = {}) {
   const call = async (path, body, signal) => {
     const started = performance.now();
     try {
@@ -36,7 +36,7 @@ export function llmProvider(config) {
     }
   };
 
-  function payload(question, sources, history, repair = false, limited = false, coverage) {
+  function payload(question, context, history, repair = false, limited = false, coverage, preferences = {}) {
     const required = coverage?.items || [];
     const formatSchema = required.length
       ? {
@@ -50,7 +50,7 @@ export function llmProvider(config) {
       : schema;
     return {
       model: config.LLM_MODEL,
-      instructions: groundedPrompt({ layoutPolicy: sourceLayoutPolicy, coverage, repair }),
+      instructions: groundedPrompt({ layoutPolicy: sourceLayoutPolicy, coverage, repair, exampleMode: preferences.exampleMode }) + '\n' + SOURCE_GROUPING_RULES,
       input: [
         {
           role: 'user',
@@ -65,15 +65,9 @@ export function llmProvider(config) {
                   REPAIR_MISSING_PARTS: coverage.repairMissing || [],
                 }
               : {}),
-            SOURCES: sources.map((s) => ({
-              id: s.chunkId,
-              documentId: s.documentId,
-              pageFrom: s.pageFrom,
-              pageTo: s.pageTo,
-              text: s.content,
-              ...(s.layoutWarnings?.length ? { limitations: s.layoutWarnings } : {}),
-              continuationUncertain: !!s.contextIncomplete,
-            })),
+            SOURCES: context.sources,
+            PASSAGES: context.passages,
+            RELATED_PASSAGES: context.relatedPassages,
           }),
         },
       ],
@@ -88,20 +82,24 @@ export function llmProvider(config) {
     };
   }
 
-  async function fit(question, sources, history, repair, signal, coverage) {
-    const retained = synthesisSources(question, sources).slice(0, 4);
+  async function fit(question, sources, history, repair, signal, coverage, preferences) {
+    const plan = selectSynthesisContext(question, sources);
+    const units = [...plan.units];
     const turns = history.slice(-4).map((h) => ({
       role: h.role,
-      content: typeof h.content === 'string' ? h.content.slice(0, 450) : '',
+      content: typeof h.content === 'string' ? h.content.slice(0, h.role === 'assistant' ? 6000 : 1000) : '',
     }));
     const budget = Math.min(
       config.LLM_CONTEXT_BUDGET_TOKENS,
       config.LLM_MODEL_CONTEXT_TOKENS - config.LLM_MAX_OUTPUT_TOKENS,
     );
-    let limited = false;
+    let limited = plan.limited;
     const estimateTokens = (obj) => Math.ceil(JSON.stringify(obj).length / 2.8);
-    while (retained.length) {
-      const body = payload(question, retained, turns, repair, limited, coverage);
+    while (units.length) {
+      const ids = new Set(units.flat());
+      const context = groupedSourceContext(sources, plan.groups.filter(group => ids.has(group.id)));
+      const retained = sources.filter(source => context.sources.some(s => s.id === source.chunkId));
+      const body = payload(question, context, turns, repair, limited, coverage, preferences);
       const estimated = estimateTokens(body);
       if (estimated <= budget * 0.85) return { body, sources: retained, limited };
       const count = await call('/input_tokens', body, signal);
@@ -110,14 +108,7 @@ export function llmProvider(config) {
       if (count.input_tokens <= budget) return { body, sources: retained, limited };
       if (turns.length) turns.shift();
       else {
-        const groups = new Map();
-        for (let i = 0; i < retained.length; i++) {
-          const key = retained[i].contextGroup || retained[i].chunkId;
-          if (!groups.has(key)) groups.set(key, i);
-        }
-        const group = [...groups.keys()].at(-1);
-        for (let i = retained.length - 1; i >= 0; i--)
-          if ((retained[i].contextGroup || retained[i].chunkId) === group) retained.splice(i, 1);
+        units.pop();
         limited = true;
       }
     }
@@ -138,7 +129,7 @@ export function llmProvider(config) {
         '',
         {
           model: config.LLM_MODEL,
-          instructions: casual ? casualPrompt(courseName) : generalPrompt(courseName),
+          instructions: casual ? casualPrompt(courseName) : generalPrompt(courseName, options.exampleMode),
           input: [{ role: 'user', content: question + historyText }],
           store: false,
           max_output_tokens: config.LLM_MAX_OUTPUT_TOKENS,
@@ -168,10 +159,10 @@ export function llmProvider(config) {
       };
     },
 
-    async answer(question, sources, history, verifySources, coverage) {
+    async answer(question, sources, history, verifySources, coverage, preferences) {
       const signal = AbortSignal.timeout(config.LLM_TIMEOUT_MS);
       for (let attempt = 0; attempt < 2; attempt++) {
-        const prepared = await fit(question, sources, history, attempt === 1, signal, coverage);
+        const prepared = await fit(question, sources, history, attempt === 1, signal, coverage, preferences);
         await verifySources(prepared.sources);
         const result = await call(
           '',

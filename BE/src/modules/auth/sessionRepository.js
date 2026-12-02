@@ -6,7 +6,7 @@ export function securityPath(config, id) {
     throw Error('INVALID_SECURITY_SCOPE');
   return resolve(
     import.meta.dirname,
-    '../../../storage/erd16-security',
+    '../../../storage/security',
     config.DB_NAME,
     String(id) + '.json',
   );

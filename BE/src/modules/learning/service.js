@@ -11,14 +11,19 @@ import { learningFingerprint, withLearningLock } from './reuse.js';
 import { itemEvidencePage } from './evidencePage.js';
 import { mapRetrievedSource } from '../../rag/documentRetrieval.js';
 import { withOwnerLock } from '../studyCalendar/locks.js';
+import { sharedLearningOutlines, outlineLearningRanges } from './outlineService.js';
+import { learningPolicy } from './policy.js';
+import { sampleDocumentSources } from './documentBalance.js';
+import { learningSetTitle } from './title.js';
 const requestId = (owner, request, kind) =>
   BigInt(
     '0x' +
-      createHash('sha256').update(`erd16:${kind}:${owner}:${request}`).digest('hex').slice(0, 15),
+      createHash('sha256').update(`study-assistant:${kind}:${owner}:${request}`).digest('hex').slice(0, 15),
   ).toString();
 
 export function learningService(pool, config, { generate } = {}) {
   const repo = studyAssistantRepository(pool);
+  const outlines = sharedLearningOutlines(pool, config);
   async function detail(owner, id, revealed = new Set(), db = pool) {
     const r = studyAssistantRepository(db),
       set = await r.set(owner, id),
@@ -299,6 +304,12 @@ export function learningService(pool, config, { generate } = {}) {
   return {
     detail,
     attemptDetail,
+    outline: outlines.read,
+    async policy(owner, course) {
+      await repo.course(owner, course);
+      const policy = learningPolicy(config);
+      return { maxDocuments: policy.maxDocuments, outlineTimeoutMs: policy.timeoutMs };
+    },
     async list(owner, course, filters) {
       await repo.course(owner, course);
       const [[count]] = await learningRepository.countSets(pool, [course]);
@@ -329,14 +340,8 @@ export function learningService(pool, config, { generate } = {}) {
           throw new AppError(409, 'REQUEST_CONFLICT', 'Mã yêu cầu đã dùng với nội dung khác.');
         return detail(actor.user.id, id);
       }
-      const autoTopicTitle =
-        input.topics?.length
-          ? `${input.topics.slice(0, 2).join('; ')}${input.topics.length > 2 ? ` (+${input.topics.length - 2} mục)` : ''}`.slice(0, 150)
-          : input.topic || null;
-      const title =
-        input.title ||
-        autoTopicTitle ||
-        (input.kind === 'quiz' ? 'Trắc nghiệm ôn tập từ tài liệu' : 'Thẻ ghi nhớ ôn tập');
+      const selectedUnits = await outlines.resolve(actor.user.id, course, input);
+      const title = learningSetTitle(input, selectedUnits || []);
       let generated;
       async function loadSources(db) {
         const repo = studyAssistantRepository(db);
@@ -349,7 +354,20 @@ export function learningService(pool, config, { generate } = {}) {
           const doc = await repo.document(actor.user.id, docId, true);
           if (String(doc.ma_mon_hoc) !== String(course)) throw missing();
           documents.push([String(doc.ma_tai_lieu), doc.ma_bam_tap_tin, doc.so_trang]);
-          const ranges = lessonResources?.filter((r) => r.documentId === docId);
+          const ranges = lessonResources?.length
+            ? lessonResources.filter((r) => r.documentId === docId)
+            : input.pageRanges?.length
+              ? input.pageRanges
+                  .filter((r) => !r.documentId || String(r.documentId) === String(docId))
+                  .map((r) => ({
+                    documentId: String(docId),
+                    pageFrom: Math.max(1, Math.min(r.pageFrom, doc.so_trang)),
+                    pageTo: Math.max(
+                      1,
+                      Math.min(Math.max(r.pageFrom, r.pageTo), doc.so_trang),
+                    ),
+                  }))
+              : null;
           const from = ranges?.length
               ? Math.min(...ranges.map((r) => r.pageFrom))
               : input.pageFrom || 1,
@@ -358,13 +376,29 @@ export function learningService(pool, config, { generate } = {}) {
               : input.pageTo || doc.so_trang;
           if (from < 1 || to < from || to > doc.so_trang)
             throw new AppError(422, 'INVALID_PAGES', 'Khoảng trang không hợp lệ.');
-          const chunks = await repo.chunks(actor.user.id, docId, from, to);
-          if (chunks.length > 128)
-            throw new AppError(
-              422,
-              'LEARNING_SCOPE_TOO_LARGE',
-              'Tài liệu quá lớn cho một bộ học. Hãy chọn khoảng trang nhỏ hơn.',
-            );
+          const allChunks = await repo.chunks(actor.user.id, docId, from, to);
+          let filteredChunks = ranges?.length
+            ? allChunks.filter((ch) =>
+                ranges.some(
+                  (r) =>
+                    ch.trang_bat_dau <= r.pageTo && ch.trang_ket_thuc >= r.pageFrom,
+                ),
+              )
+            : allChunks;
+          if (selectedUnits) filteredChunks=filteredChunks.filter(chunk=>selectedUnits.some(unit=>unit.origins.some(origin=>
+            origin.documentId===String(docId)&&origin.chunkId===String(chunk.ma_doan_tai_lieu))));
+          // Deterministic stratified sampling for very long textbooks (> 96 chunks)
+          const maxDocChunks = Math.max(24, Math.floor(108 / Math.max(1, input.documentIds.length)));
+          const chunks =
+            !selectedUnits && filteredChunks.length > maxDocChunks
+              ? Array.from({ length: maxDocChunks }, (_, idx) => {
+                  const pos = Math.min(
+                    filteredChunks.length - 1,
+                    Math.floor((idx * filteredChunks.length) / maxDocChunks),
+                  );
+                  return filteredChunks[pos];
+                })
+              : filteredChunks;
           for (const ch of chunks) {
             const matched = ranges?.filter(
               (r) => !r.chunkIds || r.chunkIds.includes(String(ch.ma_doan_tai_lieu)),
@@ -394,19 +428,25 @@ export function learningService(pool, config, { generate } = {}) {
             });
           }
         }
-        return { sources, documents };
-      }
+          // Cap total character volume deterministically via stratified sampling across sources
+          let totalChars = sources.reduce((sum, s) => sum + s.content.length, 0);
+          if (!selectedUnits && totalChars > 118000 && sources.length > 12) {
+            const targetCount = Math.max(
+              12,
+              new Set(sources.map(source => source.documentId)).size,
+              Math.floor((sources.length * 110000) / totalChars),
+            );
+            const sampled = sampleDocumentSources(sources, targetCount);
+            sources.length = 0;
+            sources.push(...sampled);
+          }
+          return { sources: selectedUnits ? outlineLearningRanges(sources, selectedUnits) : sources, documents };
+        }
       const snapshot = await loadSources(pool),
         sources = snapshot.sources;
       const fingerprint = learningFingerprint(input, snapshot, config);
       if (!sources.length)
         throw new AppError(422, 'INSUFFICIENT_SOURCE', 'Chưa đủ nội dung nguồn.');
-      if (sources.reduce((length, source) => length + source.content.length, 0) > 128000)
-        throw new AppError(
-          422,
-          'LEARNING_SCOPE_TOO_LARGE',
-          'Nội dung vượt giới hạn một bộ học. Hãy chọn khoảng trang nhỏ hơn.',
-        );
       return withLearningLock(pool, actor.user.id, fingerprint, async () => {
         if (!input.forceNew) {
           const cached = await atomic(pool, async (db) => {
@@ -427,10 +467,25 @@ export function learningService(pool, config, { generate } = {}) {
           });
           if (cached) return detail(actor.user.id, String(cached));
         }
-        generated = await (generate || learningAi(config))(input, sources, async (retained) => {
-          if (retained.some((s) => !sources.some((p) => p.chunkId === s.chunkId)))
-            throw new AppError(502, 'INVALID_CITATION', 'Nguồn không thuộc phần đã chọn.');
-        });
+        let previousQuizPrompts = [];
+        if (input.kind === 'quiz' && !generate) {
+          const [prevRows] = await learningRepository.recentCourseQuizPrompts(pool, [
+            course,
+            actor.user.id,
+          ]);
+          previousQuizPrompts = [
+            ...new Set(prevRows.map((r) => String(r.prompt || '').trim()).filter(Boolean)),
+          ].slice(0, 24);
+        }
+        generated = await (generate || learningAi(config))(
+          { ...input, ...(selectedUnits ? { topics: selectedUnits.map(unit => unit.title) } : {}),
+            ...(previousQuizPrompts.length ? { previousQuizPrompts } : {}) },
+          sources,
+          async (retained) => {
+            if (retained.some((s) => !sources.some((p) => p.chunkId === s.chunkId)))
+              throw new AppError(502, 'INVALID_CITATION', 'Nguồn không thuộc phần đã chọn.');
+          },
+        );
         if (generated.items.length !== input.count)
           throw new AppError(422, 'INSUFFICIENT_SOURCE', 'Tài liệu chưa đủ số câu yêu cầu.');
         const settings = {
@@ -443,7 +498,9 @@ export function learningService(pool, config, { generate } = {}) {
           documentIds: input.documentIds || [],
           sessionId: input.sessionId,
           topic: input.topic,
-          topics: input.topics,
+          topics: selectedUnits ? selectedUnits.map(unit=>unit.title) : input.topics,
+          outlineFingerprint: input.outlineFingerprint,
+          unitIds: input.unitIds,
           pageFrom: input.pageFrom,
           pageTo: input.pageTo,
           count: generated.items.length,

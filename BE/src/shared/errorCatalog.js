@@ -31,6 +31,8 @@ export const ERROR_CATALOG = {
   SESSION_EXPIRED: 'Phiên đã hết hạn hoặc bị thu hồi. Vui lòng đăng nhập lại.',
   EMAIL_EXISTS: 'Email đã được sử dụng.',
   INVALID_CREDENTIALS: 'Email hoặc mật khẩu không đúng.',
+  INVALID_CURRENT_PASSWORD: 'Mật khẩu hiện tại không đúng.',
+  SAME_PASSWORD: 'Mật khẩu mới phải khác mật khẩu hiện tại.',
   ACCOUNT_BLOCKED: 'Tài khoản không hoạt động.',
   CONTEXT_BUDGET_EXCEEDED: 'Nguồn vượt ngân sách ngữ cảnh. Hãy chọn phạm vi hẹp hơn.',
   LLM_INVALID_QUERY: 'Không tạo được câu hỏi truy hồi hợp lệ.',

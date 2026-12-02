@@ -5,7 +5,7 @@ export const setParams = z.object({ setId: id });
 export const attemptParams = z.object({ attemptId: id });
 export const generationInput = z.object({
   requestId: z.uuid(), kind: z.enum(['quiz','flashcards']), title: z.string().transform(v => v.trim().normalize('NFC')).refine(v => [...v].length <= 150, { message: 'Tiêu đề tối đa 150 ký tự.' }).optional().default(''),
-  count: z.number().int().min(1).max(29), documentIds: z.array(id).min(1).max(10),
+  count: z.number().int().min(1).max(29), documentIds: z.array(id).min(1),
 }).strict().refine(v => new Set(v.documentIds).size === v.documentIds.length, { message: 'Không chọn trùng tài liệu.' });
 export const startInput = z.object({ requestId: z.uuid() }).strict();
 export const answersInput = z.object({ answers: z.array(z.object({ itemId: id, choice: z.number().int().min(0).max(3).nullable() }).strict()).min(1).max(29) }).strict();

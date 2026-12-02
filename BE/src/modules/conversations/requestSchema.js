@@ -4,6 +4,9 @@ export function conversationsRequestSchemas(config) {
   const createConversation = z
     .object({ title: z.string().trim().min(1).max(150).optional() })
     .strict();
+  const renameConversation = z
+    .object({ title: z.string().trim().min(1).max(150) })
+    .strict();
   const formulaParams = z.object({
     conversationId: id,
     turnId: id,
@@ -23,5 +26,5 @@ export function conversationsRequestSchemas(config) {
       answerMode: z.enum(['documents', 'auto', 'general']).default('auto'),
     })
     .strict();
-  return { createConversation, formulaParams, askQuestion };
+  return { createConversation, renameConversation, formulaParams, askQuestion };
 }

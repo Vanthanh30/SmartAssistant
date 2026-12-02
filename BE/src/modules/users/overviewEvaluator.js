@@ -60,7 +60,7 @@ function buildStructuredDiagnostics(data) {
     const level = computeLevel(hasAttempts, latestAvg);
 
     const quizWeakParts = quizTopics
-      .filter((t) => t.courseId === course.id && t.accuracy < 75)
+      .filter((t) => t.courseId === course.id && t.totalAnswers > 0 && t.accuracy < 75)
       .map((t) => ({
         topic: t.topic,
         setId: t.setId,
@@ -100,7 +100,7 @@ function buildStructuredDiagnostics(data) {
       latestAvg,
       delta,
       level,
-      weakParts: weakParts.map(({ rawPrompts, ...rest }) => rest),
+      weakParts: weakParts.map(({ rawPrompts: _rawPrompts, ...rest }) => rest),
       rawMissedPrompts: fallbackPrompts,
       missedConcepts: fallbackPrompts,
       recommendedSetId,
@@ -193,7 +193,7 @@ async function synthesizeMissedConceptsWithLlm(courseDiagnostics, config) {
 }
 
 export async function evaluateOverview(data, config) {
-  const diagnostics = buildStructuredDiagnostics(data);
+  const diagnostics = buildStructuredDiagnostics(data).filter((course) => course.level !== 'unstarted');
   const llmConceptsMap = await synthesizeMissedConceptsWithLlm(diagnostics, config);
 
   const courseDiagnostics = diagnostics.map(({ rawMissedPrompts, ...course }) => {

@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { localNow } from './dates.js';
 const prefix='study-calendar:';
 const lessonShape=z.object({difficulty:z.string(),objectives:z.array(z.string()),topics:z.array(z.object({title:z.string(),content:z.string()})),activities:z.array(z.object({kind:z.string(),minutes:z.number(),instruction:z.string()})),resources:z.array(z.object({documentId:z.string(),pageFrom:z.number(),pageTo:z.number(),chunkIds:z.array(z.string()),fileName:z.string()})),quizCount:z.number(),flashcardCount:z.number()});
-const documentScope={lesson:lessonShape.optional(),documentIds:z.array(z.string()).optional(),documentId:z.string().optional(),pageFrom:z.number().optional(),pageTo:z.number().optional()};
+const documentScope={lesson:lessonShape.optional(),documentIds:z.array(z.string()).optional(),documentId:z.string().optional(),pageFrom:z.number().optional(),pageTo:z.number().optional(),unitIds:z.array(z.string()).optional(),outlineFingerprint:z.string().optional(),pageRange:z.object({from:z.number(),to:z.number()}).optional()};
 const windowShape=z.object({day:z.number(),start:z.string(),end:z.string()});
 const planShape=z.object({week:z.string(),studyFrom:z.string().optional(),studyTo:z.string().optional(),goals:z.array(z.object({courseId:z.string().nullable(),goal:z.string(),sessions:z.number(),duration:z.number(),priority:z.string(),...documentScope})).max(10),
  free:z.array(windowShape).max(42),busy:z.array(windowShape).max(42),exceptions:z.array(z.object({date:z.string(),allDay:z.boolean(),start:z.string().optional(),end:z.string().optional()})).max(30),

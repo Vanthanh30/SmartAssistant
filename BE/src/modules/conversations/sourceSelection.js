@@ -1,6 +1,7 @@
 import { cleanDocumentText } from './documentAnswer.js';
 import { normalizeConceptText } from './queryTerms.js';
 import { questionTopic } from './topicEvidence.js';
+import { groupSources, normalizePassage } from './sourceGrouping.js';
 
 // Recover only explicit, intact prose definitions, never reconstructed table cells.
 // Keep each PDF's statement separate so conflicting sources are not silently merged.
@@ -34,12 +35,13 @@ export function definitionRecovery(question, sources) {
   }
   if (!selected.size) return null;
   const passages = [...selected.values()];
+  const distinct = [...new Map(passages.map(passage => [normalizePassage(passage.quote), passage])).values()];
   return {
     status: 'answered',
     model: 'document-extractive',
     verification: 'chưa kiểm chứng',
-    answer: passages
-      .map(({ quote }, i) => (passages.length > 1 ? `Nguồn ${i + 1}: ${quote}` : quote))
+    answer: distinct
+      .map(({ quote }, i) => (distinct.length > 1 ? `Nguồn ${i + 1}: ${quote}` : quote))
       .join('\n\n'),
     sources: passages.map(({ source }) => source),
     evidence: passages.map(({ source, quote }) => ({ chunkId: source.chunkId, quote })),
@@ -63,4 +65,32 @@ export function synthesisSources(question, sources) {
   for (let i = 0; ordered.length < sources.length; i++)
     for (const chunks of documents.values()) if (chunks[i]) ordered.push(chunks[i]);
   return ordered;
+}
+
+// Spend the generation budget on new evidence, not on copies from another PDF.
+// Keep continuation units intact and retain every origin for selected passages.
+export function selectSynthesisContext(question, sources, maxUnits = 4) {
+  const ordered = synthesisSources(question, sources), groups = groupSources(ordered);
+  const units = new Map();
+  for (const source of ordered) {
+    const key = `${source.documentId}:${source.contextGroup || source.chunkId}`;
+    if (!units.has(key)) units.set(key, new Set());
+    for (const group of groups) if (group.origins.some(o => o.chunkId === source.chunkId)) units.get(key).add(group.id);
+  }
+  const terms = new Set(questionTopic(question)), selected = new Set(), chosen = [];
+  const remaining = [...units.values()];
+  while (remaining.length && chosen.length < maxUnits) {
+    const ranked = remaining.map((ids, index) => ({ ids, index, gain: groups.reduce((sum, group) => {
+      if (!ids.has(group.id) || selected.has(group.id)) return sum;
+      const words = new Set(questionTopic(group.text));
+      const relevance = [...terms].filter(term => words.has(term)).length / Math.max(1, terms.size);
+      return sum + Math.min(group.text.length, 800) * (1 + relevance * 4);
+    }, 0) })).sort((a, b) => b.gain - a.gain || a.index - b.index);
+    if (!ranked[0]?.gain) break;
+    const next = ranked[0];
+    chosen.push([...next.ids]);
+    for (const id of next.ids) selected.add(id);
+    remaining.splice(next.index, 1);
+  }
+  return { groups, units: chosen, limited: groups.some(group => !selected.has(group.id)) };
 }

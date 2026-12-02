@@ -13,7 +13,8 @@ export function moveMetadata(row, next, previous = {}, now = new Date()) {
     movedAt,
     moveHistory: [
       ...history,
-      { from: before, to: { start: next.start, end: next.end }, at: movedAt },
+      { from: before, to: { start: next.start, end: next.end }, at: movedAt,
+        ...(new Date(before.end) <= now ? { reason: 'makeup' } : {}) },
     ].slice(-10),
   };
 }

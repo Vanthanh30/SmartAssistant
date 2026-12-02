@@ -1,5 +1,7 @@
 import { AppError } from '../../shared/AppError.js';
 import { sourceLayoutPolicy } from '../../rag/sourceLimitations.js';
+import { groupedSourceContext, SOURCE_GROUPING_RULES } from './sourceGrouping.js';
+import { sharedCitationEvidence } from './citationEvidence.js';
 
 const object = (properties) => ({
   type: 'object',
@@ -49,7 +51,7 @@ export async function summarizeDocument(
         'Đã đạt ngân sách xử lý tóm tắt. Hãy chọn PDF nhỏ hơn.',
       );
     const [name, schema, instructions, input] = args;
-    return generateCall(name, schema, instructions + sourceLayoutPolicy, input);
+    return generateCall(name, schema, instructions + sourceLayoutPolicy + '\n' + SOURCE_GROUPING_RULES, input);
   };
   const byId = new Map(sources.map((s) => [s.chunkId, s]));
   function evidenceValid(evidence) {
@@ -118,13 +120,7 @@ export async function summarizeDocument(
         instructions +
           sourceLayoutPolicy +
           ' Trình bày có mục rõ ràng: tổng quan, chủ đề chính, khái niệm, kiến thức trọng tâm, điểm cần nhớ khi nguồn hỗ trợ. Giữ nguyên số liệu và đơn vị; không suy đoán bảng, công thức hoặc hình ảnh không đọc được.',
-        {
-          sources: part.map((s) => ({
-            id: s.chunkId,
-            text: s.content,
-            ...(s.layoutWarnings?.length ? { limitations: s.layoutWarnings } : {}),
-          })),
-        },
+        groupedSourceContext(part),
         new Set(part.map((s) => s.chunkId)),
       );
       const coverage = await generate(
@@ -170,7 +166,8 @@ export async function summarizeDocument(
           [{ ...source, content: source.content.slice(0, middle) }],
           depth + 1,
         )),
-        ...(await summarizePart([{ ...source, content: source.content.slice(middle) }], depth + 1)),
+        ...(await summarizePart([{ ...source, content: source.content.slice(middle),
+          sourceStart: Number.isFinite(source.sourceStart) ? source.sourceStart + middle : source.sourceStart }], depth + 1)),
       ];
     }
   }
@@ -188,14 +185,14 @@ export async function summarizeDocument(
         sourceCount: sources.length,
         evidenceCount: result.evidence.length,
       });
-      return {
+      return sharedCitationEvidence({
         status: 'answered',
         answer: result.summary,
         model: result.model,
         verification: 'đạt',
         sources: sources.filter((s) => cited.has(s.chunkId)),
         evidence: result.evidence,
-      };
+      }, sources);
     }
   } else
     for (let i = 0; i < sources.length; i += 4) {
@@ -208,7 +205,7 @@ export async function summarizeDocument(
       combined = await generateSummary(
         'tom_tat_tai_lieu',
         instructions +
-          ' Hợp nhất TẤT CẢ các phần theo thứ tự thành tổng quan, chủ đề chính, khái niệm, kiến thức trọng tâm và điểm cần nhớ khi nguồn hỗ trợ. Không bỏ chủ đề trọng tâm. Không tự viết lại công thức hỏng; giữ nguyên số liệu và đơn vị. Chỉ dùng quote trong evidence, không biến summary thành quote.',
+          ' Hợp nhất TẤT CẢ các phần theo thứ tự thành tổng quan, chủ đề chính, khái niệm, kiến thức trọng tâm và điểm cần nhớ khi nguồn hỗ trợ. Ý trùng giữa các tài liệu chỉ nêu một lần; giữ ý bổ sung và phân biệt những kết luận, điều kiện hoặc số liệu khác nhau theo từng nguồn. Không bỏ chủ đề trọng tâm. Không tự viết lại công thức hỏng; giữ nguyên số liệu và đơn vị. Chỉ dùng quote trong evidence, không biến summary thành quote.',
         { parts: group.map((p) => ({ summary: p.summary, evidence: p.evidence })) },
         new Set(group.flatMap((p) => p.evidence.map((e) => e.chunkId))),
       );
@@ -342,12 +339,12 @@ export async function summarizeDocument(
     };
   }
   const cited = new Set(verified.value.evidence.map((e) => e.chunkId));
-  return {
+  return sharedCitationEvidence({
     status: 'answered',
     answer: combined.summary,
     sources: sources.filter((s) => cited.has(s.chunkId)),
     evidence: verified.value.evidence,
     model: combined.model,
     verification: 'đạt',
-  };
+  }, sources);
 }

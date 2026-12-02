@@ -27,6 +27,8 @@ export function conversationController(chat, sources) {
     },
     remove: async (req, res) =>
       sendData(req, res, await chat.remove(owner(req), req.ids.conversationId)),
+    rename: async (req, res) =>
+      sendData(req, res, await chat.rename(owner(req), req.ids.conversationId, req.input)),
     ask: async (req, res) =>
       sendData(req, res, await chat.ask(req.auth, req.ids.conversationId, req.input)),
   };

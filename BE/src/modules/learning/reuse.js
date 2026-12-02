@@ -14,6 +14,8 @@ export function learningFingerprint(input, snapshot, config) {
         input.kind,
         input.count,
         input.title || '',
+        input.outlineFingerprint,
+        input.unitIds ? [...input.unitIds].sort() : null,
         ...(input.topic ? ['topic', input.topic.normalize('NFC').toLocaleLowerCase('vi')] : []),
         ...(input.topics
           ? [
@@ -34,6 +36,7 @@ export function learningFingerprint(input, snapshot, config) {
           s.pageFrom,
           s.pageTo,
           s.pageMap,
+          s.learningRanges,
           s.fileName,
         ]),
       ]),

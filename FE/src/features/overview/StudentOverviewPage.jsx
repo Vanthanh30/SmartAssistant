@@ -13,7 +13,6 @@ import {
   PieChart,
   BarChart3,
   Sparkles,
-  CheckCircle2,
   AlertTriangle,
   Target,
   Flame,
@@ -21,12 +20,17 @@ import {
   FileText,
   ChevronLeft,
   ChevronRight,
+  Clock3,
+  Plus,
 } from 'lucide-react';
 import { api } from '../../lib/api.js';
 import { useAuth } from '../auth/useAuth.js';
 import { SectionHeading } from '../../components/SectionHeading.jsx';
 import { StatusPanel } from '../../components/StatusPanel.jsx';
 import { Button } from '../../components/ui/Button.jsx';
+import { loadSessions } from '../studyCalendar/api.js';
+import { sessionStudyPath } from '../studyCalendar/sessionStudyModel.js';
+import { friendlySessionTime } from '../studyCalendar/format.js';
 
 const LEVEL_LABELS = {
   strong: 'Đã nắm vững',
@@ -459,6 +463,25 @@ export function StudentOverviewPage() {
     retry: false,
   });
 
+  const upcomingSchedule = useQuery({
+    queryKey: ['overview-upcoming-sessions', auth?.user.id],
+    enabled: !!auth?.user.id,
+    queryFn: ({ signal }) => {
+      const startOfToday = new Date();
+      startOfToday.setHours(0, 0, 0, 0);
+      const nextWeek = new Date(startOfToday.getTime() + 7 * 86400000);
+      return loadSessions(
+        {
+          from: startOfToday.toISOString(),
+          to: nextWeek.toISOString(),
+        },
+        signal,
+      );
+    },
+    retry: false,
+    staleTime: 30000,
+  });
+
   if (overview.isPending) {
     return <StatusPanel title="Đang tải tổng quan học tập & phân tích AI…" />;
   }
@@ -488,7 +511,11 @@ export function StudentOverviewPage() {
   const startIdx = (safeSetPage - 1) * SETS_PER_PAGE;
   const paginatedSets = filteredSets.slice(startIdx, startIdx + SETS_PER_PAGE);
 
-  const allDiagnostics = aiEvaluation?.courseDiagnostics || [];
+  const allDiagnostics = (aiEvaluation?.courseDiagnostics || []).filter(
+    (course) =>
+      course.level !== 'unstarted' &&
+      (course.level === 'weak' || course.level === 'moderate' || course.weakParts?.length > 0),
+  );
   const visibleDiagnostics =
     selectedCourseId === 'all'
       ? [...allDiagnostics].sort((a, b) => a.latestAvg - b.latestAvg)
@@ -514,6 +541,81 @@ export function StudentOverviewPage() {
         Theo dõi toàn bộ hoạt động môn học, sơ đồ tần suất học tập 90 ngày, sơ đồ năng lực trắc
         nghiệm và đánh giá cá nhân hóa từ Trợ lý AI.
       </p>
+
+      {(() => {
+        const allUpcoming = (upcomingSchedule.data?.sessions || [])
+          .filter((s) => s.status !== 'cancelled')
+          .sort((a, b) => new Date(a.start) - new Date(b.start));
+        const vnDateKey = (iso) =>
+          new Intl.DateTimeFormat('en-CA', {
+            timeZone: 'Asia/Ho_Chi_Minh',
+            year: 'numeric',
+            month: '2-digit',
+            day: '2-digit',
+          }).format(new Date(iso));
+        const todayKey = vnDateKey(new Date().toISOString());
+        const todaySessions = allUpcoming.filter((s) => vnDateKey(s.start) === todayKey);
+        const nextSessions = allUpcoming
+          .filter((s) => s.status === 'planned' && new Date(s.end) >= new Date())
+          .slice(0, 3);
+        const displaySessions = todaySessions.length > 0 ? todaySessions : nextSessions;
+
+        return (
+          <section className="overview-today-hub" aria-label="Việc học hôm nay">
+            <div className="overview-today-head">
+              <div>
+                <h3>
+                  <Clock3 size={20} aria-hidden="true" />
+                  {todaySessions.length > 0
+                    ? `Việc học hôm nay (${todaySessions.filter((s) => s.status === 'completed').length}/${todaySessions.length} buổi hoàn thành)`
+                    : 'Kế hoạch học sắp tới'}
+                </h3>
+                <p className="hint">
+                  {todaySessions.length > 0
+                    ? 'Bấm vào buổi học để đọc tài liệu và làm bài luyện đạt ≥ 70%.'
+                    : nextSessions.length > 0
+                      ? 'Hôm nay bạn không có lịch cố định. Dưới đây là các buổi gần nhất tiếp theo:'
+                      : 'Bạn chưa có buổi học nào trong 7 ngày tới.'}
+                </p>
+              </div>
+              <Link className="overview-action-link" to="/app/study-calendar">
+                Mở Lịch học
+                <ArrowRight size={14} aria-hidden="true" />
+              </Link>
+            </div>
+            {displaySessions.length > 0 && (
+              <div className="overview-today-grid">
+                {displaySessions.map((s) => {
+                  const durMin = Math.max(
+                    1,
+                    Math.round((new Date(s.end) - new Date(s.start)) / 60000),
+                  );
+                  return (
+                    <article
+                      key={s.id}
+                      className={`overview-today-card ${s.status === 'completed' ? 'is-done' : ''}`}
+                    >
+                      <div className="overview-today-main">
+                        <span className="overview-today-when">
+                          {friendlySessionTime(s.start)} · {durMin} phút
+                        </span>
+                        <strong>{s.title}</strong>
+                      </div>
+                      <Link
+                        className="overview-action-link"
+                        to={sessionStudyPath(s.id)}
+                      >
+                        {s.status === 'completed' ? 'Xem lại' : 'Vào học ngay'}
+                        <ArrowRight size={14} aria-hidden="true" />
+                      </Link>
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        );
+      })()}
 
       <div className="overview-kpi-grid">
         <article className="overview-kpi-card">
@@ -581,7 +683,7 @@ export function StudentOverviewPage() {
             onSelectCourse={handleSelectCourse}
           />
 
-          {aiEvaluation && (
+          {visibleDiagnostics.length > 0 && (
             <div className="vchart-ai-weakness-box" aria-label="Đánh giá AI theo môn và phần kiến thức">
               <div className="vchart-ai-header">
                 <span className="vchart-ai-badge">
@@ -600,7 +702,7 @@ export function StudentOverviewPage() {
               </div>
 
               <p className="vchart-ai-summary">
-                {aiEvaluation.overallSummary || formatOverviewSummary(allDiagnostics)}
+                {formatOverviewSummary(allDiagnostics)}
               </p>
 
               <div className="vchart-ai-course-list">
@@ -624,14 +726,25 @@ export function StudentOverviewPage() {
                           </span>
                         )}
                       </div>
-                      {diag.recommendedSetId && diag.level !== 'strong' && (
-                        <Link
-                          className="overview-action-link"
-                          to={`/app/learning/${diag.recommendedSetId}`}
-                        >
-                          Ôn ngay
-                          <ArrowRight size={13} aria-hidden="true" />
-                        </Link>
+                      {diag.level !== 'strong' && (
+                        <div className="overview-diag-actions">
+                          {diag.recommendedSetId && (
+                            <Link
+                              className="overview-action-link"
+                              to={`/app/learning/${diag.recommendedSetId}`}
+                            >
+                              Ôn bộ cũ
+                              <ArrowRight size={13} aria-hidden="true" />
+                            </Link>
+                          )}
+                          <Link
+                            className="overview-action-link is-primary-soft"
+                            to={`/app/courses/${diag.courseId}?view=study${diag.weakParts?.[0]?.topic ? `&topic=${encodeURIComponent(diag.weakParts[0].topic)}` : ''}`}
+                          >
+                            <Plus size={13} aria-hidden="true" />
+                            Tạo bài khắc phục
+                          </Link>
+                        </div>
                       )}
                     </div>
 
@@ -669,11 +782,10 @@ export function StudentOverviewPage() {
                         )}
                       </div>
                     ) : (
-                      <p className="vchart-ai-strong-note">
-                        <CheckCircle2 size={14} aria-hidden="true" />
+                      <p className="hint">
                         <span>
-                          Đã nắm vững kiến thức môn <strong>{diag.courseName}</strong>. Hãy duy trì
-                          ôn tập định kỳ để giữ phong độ.
+                          Kết quả luyện tập cho thấy môn <strong>{diag.courseName}</strong> cần
+                          củng cố. Chưa đủ dữ liệu để xác định phần kiến thức cụ thể cần bù đắp.
                         </span>
                       </p>
                     )}
@@ -690,10 +802,11 @@ export function StudentOverviewPage() {
               <Layers size={20} aria-hidden="true" />
               Bộ học Quiz & Flashcard ({filteredSets.length})
             </h3>
-            <div className="overview-course-tabs" role="tablist" aria-label="Lọc theo môn học">
+            <div className="overview-course-tabs" role="group" aria-label="Lọc theo môn học">
               <button
                 type="button"
                 className={`course-tab-chip ${selectedCourseId === 'all' ? 'is-active' : ''}`}
+                aria-pressed={selectedCourseId === 'all'}
                 onClick={() => handleSelectCourse('all')}
               >
                 Tất cả
@@ -703,6 +816,8 @@ export function StudentOverviewPage() {
                   key={c.id}
                   type="button"
                   className={`course-tab-chip ${selectedCourseId === c.id ? 'is-active' : ''}`}
+                  aria-pressed={selectedCourseId === c.id}
+                  title={c.name}
                   onClick={() => handleSelectCourse(c.id)}
                 >
                   {c.name}
@@ -733,7 +848,7 @@ export function StudentOverviewPage() {
                           <span className={`overview-badge kind-${set.kind}`}>
                             {set.kind === 'quiz' ? 'Quiz' : 'Flashcard'}
                           </span>
-                          <strong>{set.title}</strong>
+                          <strong title={set.title}>{set.title}</strong>
                           <span className="quiz-topic-course">{set.courseName}</span>
                           {set.scoreDelta != null && set.scoreDelta !== 0 && (
                             <span

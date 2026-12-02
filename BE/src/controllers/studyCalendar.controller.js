@@ -3,6 +3,11 @@ export function calendarController(service, google, config) {
   const owner = (req) => req.auth.user.id;
   return {
     list: async (req, res) => sendData(req, res, await service.list(owner(req), req.filters)),
+    overdue: async (req, res) => sendData(req, res, await service.overdue(owner(req), req.filters)),
+    attended: async (req, res) => sendData(req, res,
+      await service.recover(req.auth, req.ids.id, req.input.version, 'attended')),
+    missed: async (req, res) => sendData(req, res,
+      await service.recover(req.auth, req.ids.id, req.input.version, 'missed')),
     syncCandidates: async (req, res) =>
       sendData(req, res, await service.syncCandidates(owner(req))),
     detail: async (req, res) => sendData(req, res, await service.detail(owner(req), req.ids.id)),

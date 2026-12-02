@@ -5,7 +5,7 @@ export const sessionConversationInput = z
 const id = z
   .string()
   .regex(/^[1-9][0-9]{0,19}$/)
-  .refine((v) => BigInt(v) <= 18446744073709551615n);
+  .refine((v) => /^[1-9][0-9]{0,19}$/.test(v) && BigInt(v) <= 18446744073709551615n);
 export const params = z.object({ id });
 const date = z.iso.date();
 const timestamp = z.iso.datetime({ offset: true }).transform((v) => new Date(v).toISOString());
@@ -31,6 +31,10 @@ export const sessionInput = z
     { message: 'Buổi học phải dài hơn 0 và tối đa24 giờ.' },
   );
 export const revision = z.object({ version: z.number().int().positive() }).strict();
+export const overdueInput = z.object({
+  courseId: id.optional(),
+  page: z.coerce.number().int().min(1).max(10000).default(1),
+}).strict();
 export const patchInput = z
   .object({ version: z.number().int().positive(), session: sessionInput })
   .strict();

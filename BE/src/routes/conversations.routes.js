@@ -42,6 +42,13 @@ export function conversationRoutes(pool, auth, config, services = {}) {
     validate(schemas.formulaParams, 'params', 'ids'),
     controller.formula,
   );
+  router.patch(
+    '/conversations/:conversationId',
+    ...mutate,
+    params('conversationId'),
+    validate(schemas.renameConversation),
+    controller.rename,
+  );
   router.delete(
     '/conversations/:conversationId',
     ...mutate,

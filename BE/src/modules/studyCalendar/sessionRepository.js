@@ -2,6 +2,21 @@ import { tables } from '../../shared/baseRepository.js';
 
 // MySQL result tuples and parameter values are preserved at the persistence boundary.
 export const sessionRepository = {
+  overdue(db, owner, now, { courseId, page = 1 } = {}) {
+    return db.execute(
+      `SELECT b.*, p.dieu_kien_hoc, d.ma_mon_hoc, m.ten_mon_hoc
+       FROM buoi_hoc b
+       JOIN ke_hoach_hoc p USING(ma_ke_hoach)
+       JOIN tai_lieu d USING(ma_tai_lieu)
+       JOIN mon_hoc m ON m.ma_mon_hoc = p.ma_mon_hoc AND d.ma_mon_hoc = p.ma_mon_hoc
+       WHERE p.ma_nguoi_dung = ? AND m.ma_nguoi_dung = ?
+         AND b.trang_thai = 'đã lên lịch' AND b.ket_thuc_luc <= ?
+         AND JSON_EXTRACT(p.dieu_kien_hoc, CONCAT('$.sessions."', b.ma_buoi_hoc, '".attendance')) IS NULL
+         ${courseId ? 'AND d.ma_mon_hoc = ?' : ''}
+       ORDER BY b.bat_dau_luc, b.ma_buoi_hoc LIMIT 51 OFFSET ${Number(page - 1) * 50}`,
+      [owner, owner, now, ...(courseId ? [courseId] : [])],
+    );
+  },
   range(db, parameters, filters) {
     return db.execute(
       `SELECT 

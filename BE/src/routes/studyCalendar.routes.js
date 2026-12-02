@@ -13,7 +13,7 @@ import { studentRouter } from '../shared/studentRouter.js';
 
 export function studyCalendarRoutes(pool, auth, config, services = {}) {
   const router = studentRouter(auth, config, ['/lich-hoc', '/ket-noi/google', '/thong-bao-hoc']);
-  const schemas = studyCalendarRequestSchemas();
+  const schemas = studyCalendarRequestSchemas(config);
   const calendar = services.calendar || studyCalendarService(pool, config);
   const controller = calendarController(calendar, googleConnectionService(pool, config), config);
   const params = (key) => validate(idParams(key), 'params', 'ids');
@@ -22,6 +22,9 @@ export function studyCalendarRoutes(pool, auth, config, services = {}) {
   const limit = services.studentLimit || studentRateLimit();
   router.use(['/lich-hoc', '/ket-noi/google', '/thong-bao-hoc'], express.json({ limit: '256kb' }));
   router.get('/lich-hoc', validate(schema.listInput, 'query', 'filters'), controller.list);
+  router.get('/lich-hoc/qua-han', validate(schema.overdueInput, 'query', 'filters'), controller.overdue);
+  router.post('/lich-hoc/:id/xac-nhan-da-hoc', ...mutate, params('id'), body(schema.revision), controller.attended);
+  router.post('/lich-hoc/:id/bo-qua', ...mutate, params('id'), body(schema.revision), controller.missed);
   router.get('/lich-hoc/can-dong-bo', controller.syncCandidates);
   router.post('/lich-hoc/goi-y', ...mutate, body(schemas.plan), controller.propose);
   router.post('/lich-hoc/xac-nhan', ...mutate, body(schemas.confirmPlan), controller.confirm);

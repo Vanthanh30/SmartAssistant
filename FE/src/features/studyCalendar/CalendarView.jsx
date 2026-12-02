@@ -7,6 +7,7 @@ import interactionPlugin from "@fullcalendar/interaction";
 import { DateTime } from "luxon";
 import vi from "@fullcalendar/core/locales/vi";
 import { sessionAppearance } from "./sessionAppearance.js";
+
 export function CalendarView({
   date,
   view,
@@ -14,6 +15,8 @@ export function CalendarView({
   drafts = [],
   onSelect,
   onCreate,
+  onMoveSession,
+  now,
 }) {
   const first = sessions
     .filter((s) => s.status !== "cancelled")
@@ -26,12 +29,15 @@ export function CalendarView({
     : "07:00:00";
   const events = [
     ...sessions.map((s) => {
-      const appearance = sessionAppearance(s);
+      const appearance = sessionAppearance(s, now);
+      const canDrag = !!onMoveSession && s.status === "planned";
       return {
         id: s.id,
         title: `${appearance.state === "planned" ? "" : appearance.label + " · "}${s.title}`,
         start: s.start,
         end: s.end,
+        startEditable: canDrag,
+        durationEditable: canDrag,
         backgroundColor: appearance.color,
         borderColor: appearance.color,
         textColor: "#ffffff",
@@ -44,10 +50,30 @@ export function CalendarView({
       title: `Nháp · ${s.title}`,
       start: s.start,
       end: s.end,
+      startEditable: false,
+      durationEditable: false,
       classNames: ["calendar-event-draft"],
       extendedProps: { draft: true, session: s },
     })),
   ];
+
+  const handleEventMoveOrResize = async (info) => {
+    const session = info.event.extendedProps.session;
+    if (!onMoveSession || !session || session.status !== "planned") {
+      info.revert();
+      return;
+    }
+    const nextStart = info.event.start?.toISOString();
+    const nextEnd = info.event.end?.toISOString();
+    if (!nextStart || !nextEnd || new Date(nextStart) <= new Date()) {
+      info.revert();
+      void onMoveSession(session, nextStart, nextEnd, "PAST_SESSION");
+      return;
+    }
+    const ok = await onMoveSession(session, nextStart, nextEnd, null);
+    if (!ok) info.revert();
+  };
+
   return (
     <div
       className={`study-calendar-grid calendar-view-${view}${onCreate ? " calendar-can-create" : ""}`}
@@ -71,6 +97,7 @@ export function CalendarView({
         scrollTime={scrollTime}
         allDaySlot={false}
         nowIndicator
+        editable={!!onMoveSession}
         dayMaxEvents={3}
         events={events}
         eventInteractive
@@ -86,6 +113,8 @@ export function CalendarView({
             end: start.plus({ minutes: 60 }).toUTC().toISO(),
           });
         }}
+        eventDrop={handleEventMoveOrResize}
+        eventResize={handleEventMoveOrResize}
         eventClick={(info) => {
           info.jsEvent.preventDefault();
           onSelect?.(

@@ -16,6 +16,7 @@ export const revision = (b) =>
           b.trang_bat_dau,
           b.trang_ket_thuc,
           ...(b.lesson ? [b.lesson] : []),
+          ...(b.attendance || b.missedAt ? [b.attendance || null, b.missedAt || null] : []),
         ]),
       )
       .digest('hex')
@@ -33,6 +34,8 @@ export const decorate = (b) => {
     lesson: scope.lesson || null,
     movedAt: scope.movedAt || null,
     moveHistory: scope.moveHistory || [],
+    attendance: scope.attendance || null,
+    missedAt: scope.missedAt || null,
   };
 };
 const HAS_VI_DIACRITIC_RE = /[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]/iu;
@@ -65,6 +68,8 @@ export const dto = (b) => ({
   lesson: b.lesson || null,
   movedAt: b.movedAt || null,
   moveHistory: b.moveHistory || [],
+  attendance: b.attendance || null,
+  missedAt: b.missedAt || null,
   start: new Date(b.bat_dau_luc).toISOString(),
   end: new Date(b.ket_thuc_luc).toISOString(),
   reminderMinutes: b.nhac_truoc_phut,

@@ -1,7 +1,9 @@
 import { StoredFormulaImage } from './StoredFormulaImage.jsx';
 import { lazy, Suspense, useState, useCallback } from "react";
-import { answerBlocks, readableParagraphs, normalizeAnswerLists } from "./answerBlocks.js";
+import { answerBlocks } from "./answerBlocks.js";
+import { formatAnswerBlocks } from './answerFormat.js';
 import { formulaGroups } from "./formulaGroups.js";
+import { AnswerText, AnswerListItem } from './AnswerText.jsx';
 const FormulaImage = lazy(() =>
   import("./FormulaImage.jsx").then((module) => ({
     default: module.FormulaImage,
@@ -14,8 +16,8 @@ export function AnswerContent({ content, blocks, citations = [], onCitation }) {
   const onCropReady = useCallback((key, ready) => setReadyCrops(previous =>
     previous[key] === ready ? previous : { ...previous, [key]: ready }), []);
   const onRegion=useCallback((id,region)=>setRegions(previous=>JSON.stringify(previous[id])===JSON.stringify(region)?previous:{...previous,[id]:region}),[]);
-  const ordered = normalizeAnswerLists(
-    blocks ||
+  const ordered = formatAnswerBlocks(
+    blocks?.length ? blocks :
     answerBlocks(content).map((block, index) => {
       const anchor = block.text || block.items?.join("\n") || "";
       const compact = (text) => text.normalize("NFC").replace(/\s/gu, "");
@@ -27,7 +29,7 @@ export function AnswerContent({ content, blocks, citations = [], onCitation }) {
       return {
         ...block,
         id: `legacy-${index}`,
-        type: block.type === "formula" ? "formula_image" : block.type,
+        type: block.type === "formula" ? (citation ? "formula_image" : "paragraph") : block.type,
         ...(citation
           ? { source: { ...citation, anchor, prefix: "", suffix: "" } }
           : {}),
@@ -61,7 +63,7 @@ export function AnswerContent({ content, blocks, citations = [], onCitation }) {
           (block.type === "formula_image" && simple && verified)
         )
           return (
-            <div key={block.id} className="answer-formula">
+            <div key={block.id} className="answer-formula answer-formula--text">
               {block.text}
             </div>
           );
@@ -111,22 +113,14 @@ export function AnswerContent({ content, blocks, citations = [], onCitation }) {
           return (
             <List key={block.id} start={block.ordered ? block.start : undefined}>
               {block.items.map((item, index) => (
-                <li key={index}>{item}</li>
+                <li key={index}><AnswerListItem text={item} /></li>
               ))}
             </List>
           );
         }
         if (block.type === "heading" || block.heading)
-          return <h4 key={block.id}>{block.text}</h4>;
-        if (block.type === "formula_text")
-          return (
-            <div key={block.id} className="answer-formula">
-              {block.text}
-            </div>
-          );
-        return readableParagraphs(block.text || '').map((paragraph, index) => (
-          <p key={`${block.id}-${index}`}>{paragraph}</p>
-        ));
+          return <h4 key={block.id}><AnswerText text={block.text} /></h4>;
+        return <p key={block.id}><AnswerText text={block.text} /></p>;
       })}
     </div>
   );

@@ -3,6 +3,7 @@ import { structured } from './aiService.js';
 import { responsesCaller } from '../../integrations/llm/caller.js';
 import { cloudBuffer } from '../../integrations/cloudinary.js';
 import { artifactStore } from '../../shared/artifacts.js';
+import { qaLatencyConfig } from './latencyConfig.js';
 
 const schema = {
   type: 'object',
@@ -23,8 +24,9 @@ const verdictSchema = {
 
 export function formulaVisualAnswer(
   config,
-  { call = responsesCaller(config), files = artifactStore(config), load = cloudBuffer } = {},
+  { call = responsesCaller(qaLatencyConfig(config)), files = artifactStore(config), load = cloudBuffer } = {},
 ) {
+  config = qaLatencyConfig(config);
   return async (question, blocks, sources) => {
     const images = blocks.filter((b) => b.cloudImage?.sha256 && b.source).slice(0, 3);
     if (!images.length) return null;

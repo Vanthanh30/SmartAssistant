@@ -32,7 +32,7 @@ export function ChatDraftPreview({
       {proposal.coverage?.map((report) => (
         <div className="session-notice" key={report.courseId}>
           <strong>
-            Đã phân bổ toàn bộ nguồn của {report.documents.length} tài liệu vào{" "}
+            Đã phân bổ {report.selectedParts ? 'các phần đã chọn từ' : 'toàn bộ nguồn của'} {report.documents.length} tài liệu vào{" "}
             {proposal.slots.length} buổi.
           </strong>
           <ul>
@@ -79,14 +79,28 @@ export function ChatDraftPreview({
                   type="datetime-local"
                   value={time(s.start)}
                   onChange={(e) => {
-                    if (e.target.value)
-                      patch(
-                        s.requestId,
-                        "start",
-                        DateTime.fromISO(e.target.value, { zone: ZONE })
-                          .toUTC()
-                          .toISO(),
-                      );
+                    if (!e.target.value) return;
+                    const durMin = Math.max(
+                      15,
+                      Math.round((new Date(s.end) - new Date(s.start)) / 60000),
+                    );
+                    const nextStartDt = DateTime.fromISO(e.target.value, {
+                      zone: ZONE,
+                    });
+                    if (!nextStartDt.isValid) return;
+                    const nextStartIso = nextStartDt.toUTC().toISO();
+                    const nextEndIso = nextStartDt
+                      .plus({ minutes: durMin })
+                      .toUTC()
+                      .toISO();
+                    onChange({
+                      ...proposal,
+                      slots: proposal.slots.map((v) =>
+                        v.requestId === s.requestId
+                          ? { ...v, start: nextStartIso, end: nextEndIso }
+                          : v,
+                      ),
+                    });
                   }}
                 />
               </label>

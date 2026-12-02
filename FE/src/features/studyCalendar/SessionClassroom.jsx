@@ -18,9 +18,10 @@ import { StatusPanel } from "../../components/StatusPanel.jsx";
 import { when, localNow } from "./dates.js";
 import { getDocument } from "../documents/api.js";
 import { createSet, listAttempts } from "../learning/api.js";
-import { calendarWrite } from "./api.js";
+import { calendarWrite, toSession } from "./api.js";
 import { StudySessionForm } from "./StudySessionForm.jsx";
 import { sessionStudyModel } from "./sessionStudyModel.js";
+import { LessonTopics } from "./LessonTopics.jsx";
 const PdfViewer = lazy(() =>
   import("../documents/PdfViewer.jsx").then((m) => ({ default: m.PdfViewer })),
 );
@@ -51,6 +52,8 @@ function Classroom({ sessionId }) {
     [activeSet, setActiveSet] = useState(null),
     [review, setReview] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
+  const [readingPage, setReadingPage] = useState(null);
+  const [presetChatQuestion, setPresetChatQuestion] = useState(null);
   const [customCounts, setCustomCounts] = useState({});
   const [requests] = useState(() => ({
     quiz: crypto.randomUUID(),
@@ -149,6 +152,38 @@ function Classroom({ sessionId }) {
         { version: data.version },
         auth.csrfToken,
       ),
+    onSuccess: () => {
+      session.refetch();
+      client.invalidateQueries({ queryKey: ["study-calendar"] });
+    },
+  });
+  const quickMoveTomorrow = useMutation({
+    mutationFn: () => {
+      const origStart = localNow().set({
+        hour: new Date(data.start).getHours(),
+        minute: new Date(data.start).getMinutes(),
+        second: 0,
+        millisecond: 0,
+      });
+      const nextStart = origStart.plus({ days: 1 });
+      const durMin = Math.max(
+        1,
+        Math.round((new Date(data.end) - new Date(data.start)) / 60000),
+      );
+      return calendarWrite(
+        `/lich-hoc/${sessionId}`,
+        {
+          version: data.version,
+          session: {
+            ...toSession(data),
+            start: nextStart.toUTC().toISO(),
+            end: nextStart.plus({ minutes: durMin }).toUTC().toISO(),
+          },
+        },
+        auth.csrfToken,
+        "PATCH",
+      );
+    },
     onSuccess: () => {
       session.refetch();
       client.invalidateQueries({ queryKey: ["study-calendar"] });
@@ -324,15 +359,7 @@ function Classroom({ sessionId }) {
               {lesson.prepared ? (
                 <section>
                   <h3>Kiến thức cần nắm</h3>
-                  <div className="session-topic-grid">
-                    {lesson.topics.map((t, i) => (
-                      <article key={i}>
-                        <span>PHẦN {i + 1}</span>
-                        <h4>{t.title}</h4>
-                        <p>{t.content}</p>
-                      </article>
-                    ))}
-                  </div>
+                  <LessonTopics topics={lesson.topics} />
                 </section>
               ) : (
                 <p className="session-notice">
@@ -404,9 +431,25 @@ function Classroom({ sessionId }) {
                     luyện tập.
                   </p>
                 </div>
-                <Button onClick={() => setTab("practice")}>
-                  Sang luyện tập <ArrowRight size={17} />
-                </Button>
+                <div className="session-practice-actions">
+                  {resource && (
+                    <Button
+                      onClick={() => {
+                        const pageNum = readingPage || resource.pageFrom;
+                        setPresetChatQuestion(
+                          `Giải thích ngắn gọn nội dung trọng tâm của trang ${pageNum} trong tài liệu buổi học này`,
+                        );
+                        setChatOpen(true);
+                      }}
+                    >
+                      <MessageSquare size={16} />
+                      Hỏi trang {readingPage || resource.pageFrom}
+                    </Button>
+                  )}
+                  <Button variant="primary" onClick={() => setTab("practice")}>
+                    Sang luyện tập <ArrowRight size={17} />
+                  </Button>
+                </div>
               </div>
               {!!lesson.resources.length && (
                 <label className="session-resource-picker">
@@ -448,6 +491,7 @@ function Classroom({ sessionId }) {
                       pageFrom={resource.pageFrom}
                       pageTo={resource.pageTo}
                       compact
+                      onPageChange={setReadingPage}
                     />
                   </Suspense>
                 </div>
@@ -666,10 +710,28 @@ function Classroom({ sessionId }) {
                   Quiz gần nhất dưới {minCompletionScore}% ({Math.round(latest.score)}/100). Bạn nên ôn lại nội dung chưa nắm và làm lại Quiz đạt tối thiểu {minCompletionScore}% để hoàn thành buổi học.
                 </p>
               )}
-              <Button onClick={() => setReview(true)}>
-                Thêm buổi ôn để xem và xác nhận
-              </Button>{" "}
-              <Link to="/app/study-calendar">Dời giờ trên lịch</Link>
+              <div className="session-practice-actions">
+                {missed && (
+                  <Button
+                    variant="primary"
+                    disabled={quickMoveTomorrow.isPending}
+                    onClick={() => quickMoveTomorrow.mutate()}
+                  >
+                    {quickMoveTomorrow.isPending
+                      ? "Đang dời lịch…"
+                      : "Dời nhanh sang ngày mai (cùng giờ)"}
+                  </Button>
+                )}
+                <Button onClick={() => setReview(true)}>
+                  Thêm buổi ôn bổ sung
+                </Button>
+                <Link to="/app/study-calendar">Mở lịch học</Link>
+              </div>
+              {quickMoveTomorrow.isError && (
+                <p role="alert" className="field-error">
+                  {quickMoveTomorrow.error.message}
+                </p>
+              )}
             </section>
           )}
         </main>
@@ -679,6 +741,9 @@ function Classroom({ sessionId }) {
               session={data}
               lesson={lesson}
               auth={auth}
+              readingPage={tab === "read" ? readingPage || resource?.pageFrom : null}
+              externalQuestion={presetChatQuestion}
+              onExternalQuestionHandled={() => setPresetChatQuestion(null)}
               onClose={() => setChatOpen(false)}
             />
           </Suspense>

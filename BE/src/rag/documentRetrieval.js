@@ -98,6 +98,10 @@ export function retrieveDocumentSources(
         'DOCUMENT_SCOPE_TOO_LARGE',
         'Phạm vi tài liệu quá lớn. Hãy chọn ít PDF hơn.',
       );
+    // Fetch a bounded wider pool for overlapping PDFs. Passage grouping and
+    // context selection happen later, before spending the generation budget.
+    if (new Set(rows.map(row => String(row.ma_tai_lieu))).size > 1)
+      limit = Math.min(20, limit * 2);
     let index = await files.read('indexes', `${owner}_${course}`);
     if (!index) {
       const keys = [...new Set(rows.map((row) => row.dinh_danh_chi_muc))];

@@ -5,6 +5,7 @@ import { createPool } from '../config/db.js';
 import { assertDatabaseSchema } from '../config/schema.js';
 import { log } from '../config/logger.js';
 import { recoverInterruptedDocumentProcessing, recoverInterruptedConversationReplies } from '../shared/recovery.js';
+import { documentQueue } from './documentQueue.js';
 let pool,
   stopping = false;
 const abort = new AbortController();
@@ -24,23 +25,40 @@ try {
   await assertDatabaseSchema(pool);
   log('worker', 'ready', {
     schemaVersion: 16,
-    mode: 'request-bound-recovery',
+    mode: 'durable-document-queue',
     automaticGoogleSync: false,
   });
   process.send?.({ type: 'ready', process: 'worker' });
-  while (!stopping) {
-    await recoverInterruptedDocumentProcessing(pool);
-    await recoverInterruptedConversationReplies(pool);
-    try {
-      await generateStudyNotifications(pool, config);
-    } catch (error) {
-      log('worker', 'notifications-failed', { code: error.code || 'NOTIFICATION_FAILED' });
+  const drainDocuments = documentQueue(pool, config);
+  const documentLoop = async () => {
+    while (!stopping) {
+      try {
+        await recoverInterruptedDocumentProcessing(pool);
+        await drainDocuments(abort.signal);
+      } catch (error) {
+        log('worker', 'document-queue-failed', { code: error.code || 'DOCUMENT_QUEUE_FAILED' });
+      }
+      try { await delay(1000, null, { signal: abort.signal }); } catch { break; }
     }
-    try {
-      await delay(30000, null, { signal: abort.signal });
-    } catch {
-      break;
+  };
+  const documentsDone = documentLoop();
+  try {
+    while (!stopping) {
+      await recoverInterruptedConversationReplies(pool);
+      try {
+        await generateStudyNotifications(pool, config);
+      } catch (error) {
+        log('worker', 'notifications-failed', { code: error.code || 'NOTIFICATION_FAILED' });
+      }
+      try {
+        await delay(30000, null, { signal: abort.signal });
+      } catch {
+        break;
+      }
     }
+  } finally {
+    stop();
+    await documentsDone;
   }
 } catch (error) {
   log('worker', 'failed', { code: error.code || error.message });

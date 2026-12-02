@@ -126,12 +126,12 @@ export function lessonPlanner(
         'Chọn tối đa 14 buổi và phạm vi không quá 128 đoạn tài liệu cho một kế hoạch tuần.',
       );
     const key = createHash('sha256')
-      .update(JSON.stringify([goal.goal, goal.sessions, goal.duration, sources]))
+      .update(JSON.stringify([goal.goal, goal.sessions, goal.duration, goal.fullCoverageRequired, sources]))
       .digest('hex');
     const cached = verifiedPlans.get(key);
     if (cached && Date.now() - cached.at < 300000) return structuredClone(cached.lessons);
     const survey = planningSurvey(sources);
-    const full = isFullStudyGoal(goal.goal);
+    const full = goal.fullCoverageRequired || isFullStudyGoal(goal.goal);
     const suggestedPartitions = full ? buildSessionPartitions(survey, goal.sessions) : [];
     const allDetectedTopics = [...new Set(survey.flatMap((s) => s.detectedTopics || []))];
     let { value } = await generate(
@@ -181,15 +181,11 @@ export function lessonPlanner(
             (t) => t.includes(reqFold) || reqFold.includes(t),
           );
           if (!alreadyCovered && lesson.topics.length < 24) {
-            const matchingChunk = part.chunkIds
-              .map((id) => surveyById.get(id))
-              .find((s) => (s?.detectedTopics || []).includes(reqTopic));
-            const snippet = matchingChunk
-              ? matchingChunk.text.replace(/^Chủ đề trong đoạn:[^\n]+\n/, '').slice(0, 220).trim()
-              : `Nắm vững lý thuyết, công thức và cách vận dụng phần ${reqTopic}.`;
+            // A survey chunk can cover several topics. Its leading excerpt
+            // is not a summary of this specific heading.
             lesson.topics.push({
               title: reqTopic,
-              content: snippet || `Nắm vững kiến thức trọng tâm phần ${reqTopic}.`,
+              content: 'Đọc phần này trong tài liệu và ghi lại các ý chính.',
             });
           }
         }

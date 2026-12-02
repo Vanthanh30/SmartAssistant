@@ -42,7 +42,6 @@ export function StoredFormulaImage({ block, onOpen, citation }) {
       ) : (
         <p>Đang tải công thức…</p>
       )}
-      {image.data && <figcaption>Công thức gốc{block.source?.pageFrom ? ` · Trang ${block.source.pageFrom}` : ''}{onOpen && citation && <Button onClick={() => onOpen(citation)}>Xem trang gốc</Button>}</figcaption>}
     </figure>
   );
 }

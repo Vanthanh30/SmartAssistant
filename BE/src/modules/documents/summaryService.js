@@ -95,6 +95,7 @@ export function documentSummaries(
   config,
   { generate, repo = repository, authorize = assertActiveActor } = {},
 ) {
+  const combinedCache = new Map();
   async function load(db, owner, course, id, lock = false) {
     const [[document]] = await repo.document(db, owner, course, id, lock);
     if (!document)
@@ -135,7 +136,7 @@ export function documentSummaries(
   }
   async function one(db, actor, course, id, force, signal, budget) {
     const owner = actor.user.id,
-      name = `erd16-summary-${id}`;
+      name = `sa-summary-${id}`;
     // Check permission before acquiring a lock, including cached requests.
     const [[permitted]] = await repo.document(db, owner, course, id);
     if (!permitted)
@@ -242,6 +243,33 @@ export function documentSummaries(
     const results = [];
     const signal = AbortSignal.timeout(150000);
     const budget = { operations: 0, limit: 96 };
+    if (documents.length > 1) {
+      await authorize(db, config, actor, 'student');
+      const snapshots = [];
+      for (const id of documents) snapshots.push(await load(db, actor.user.id, course, id));
+      const sources = snapshots.flatMap(snapshot => snapshot.sources);
+      const key = digest([String(actor.user.id), String(course), documents, snapshots.map(s => s.fingerprint)]);
+      const cached = combinedCache.get(key);
+      if (!force && cached && Date.now() - cached.at < 120000) return structuredClone(cached.result);
+      // Summarize the union of original evidence, not concatenated per-PDF
+      // summaries. Shared passages are grouped in the common summary pipeline.
+      const generated = await generate(sources, signal, budget);
+      if (!validAnswer(generated, sources))
+        throw new AppError(502, 'SUMMARY_UNVERIFIED', 'Chưa tạo được bản tóm tắt có đủ căn cứ từ các tài liệu.');
+      await authorize(db, config, actor, 'student');
+      for (const [index, id] of documents.entries()) {
+        const current = await load(db, actor.user.id, course, id);
+        if (current.fingerprint !== snapshots[index].fingerprint)
+          throw new AppError(409, 'SOURCE_CHANGED', 'PDF đã thay đổi trong lúc tổng hợp các tài liệu.');
+      }
+      const cited = new Set(generated.evidence.map(e => e.chunkId));
+      const notes = [...new Set(snapshots.map(snapshot => limitations(snapshot.document, snapshot.sources)))];
+      const result = { ...generated, sources: sources.filter(source => cited.has(source.chunkId)),
+        answer: `${generated.answer.trim()}\n\n${notes.join('\n')}` };
+      if (combinedCache.size >= 16) combinedCache.delete(combinedCache.keys().next().value);
+      combinedCache.set(key, { at: Date.now(), result: structuredClone(result) });
+      return result;
+    }
     for (const id of documents) {
       if (signal.aborted)
         throw new AppError(504, 'LLM_TIMEOUT', 'Đã hết thời gian tóm tắt các PDF đã chọn.');

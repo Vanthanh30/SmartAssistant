@@ -16,7 +16,7 @@ export function documentController(documents, sources) {
     get: async (req, res) =>
       sendData(req, res, await documents.get(owner(req), req.ids.documentId)),
     process: async (req, res) =>
-      sendData(req, res, await documents.process(req.auth, req.ids.documentId)),
+      sendData(req, res, await documents.enqueue(req.auth, req.ids.documentId), 202),
     content: async (req, res) =>
       sendPdfContent(req, res, await documents.content(owner(req), req.ids.documentId)),
     remove: async (req, res) =>

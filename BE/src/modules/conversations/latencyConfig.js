@@ -4,7 +4,7 @@ export function qaLatencyConfig(config) {
   if (config.LLM_PROVIDER !== 'gemini') return config;
   if (/^gemini-2\.5-flash(?:-|$)/u.test(config.LLM_MODEL || '') && config.GEMINI_THINKING_BUDGET === undefined)
     return { ...config, GEMINI_THINKING_BUDGET: 0 };
-  if (/^gemini-3[.-]/u.test(config.LLM_MODEL || ''))
+  if (/^gemini-3[.-]/u.test(config.LLM_MODEL || '') && !config.GEMINI_THINKING_LEVEL)
     return { ...config, GEMINI_THINKING_LEVEL: 'minimal' };
   return config;
 }

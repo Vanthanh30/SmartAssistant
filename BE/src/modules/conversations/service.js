@@ -11,18 +11,15 @@ import { assertActiveActor } from '../auth/service.js';
 import { retrieveDocumentSources } from '../../rag/documentRetrieval.js';
 import { groundedAi } from './aiService.js';
 import { compoundAnswer } from './compoundAnswer.js';
+import { sourceFormulaPlan } from './sourceFormulaPlan.js';
 import { persistFormulaImages } from '../documents/formulaService.js';
 import { sourceFor, presentationBlocks } from './presentation.js';
 import {
   resolveFollowup,
+  fallbackUnderstanding,
   clarificationAnswer,
-  isDocumentSummary,
-  regenerateSummary,
-  normalizeUserQuestion,
   understandFromSources,
-  isCasualQuestion,
 } from './questionUnderstanding.js';
-import { isStudyGuidance } from './studyGuidance.js';
 import { documentSummaries } from '../documents/summaryService.js';
 import { resilientSummary } from '../documents/summaryResilience.js';
 import { placeSourceMedia, placeFormulaReference } from './sourceMedia.js';
@@ -194,7 +191,7 @@ export function conversationService(
     async ask(actor, id, input) {
       const started = performance.now(),
         db = await pool.getConnection(),
-        lock = 'erd16-chat-' + id;
+        lock = 'sa-chat-' + id;
       let locked = false,
         turn,
         stage = 'prepare';
@@ -274,11 +271,12 @@ export function conversationService(
                 json(r.noi_dung_tra_loi)?.metadata?.lessonScopeHash === lessonScopeHash),
           )
           .reverse()
-          .flatMap((r) => [
-            { role: 'user', content: r.cau_hoi },
+          .flatMap((r, index, rows) => [
+            { id: `${r.ma_luot_hoi_dap}:user`, role: 'user', content: r.cau_hoi },
             {
               role: 'assistant',
-              content: text(json(r.noi_dung_tra_loi)?.blocks || []).slice(0, 1500),
+              id: `${r.ma_luot_hoi_dap}:assistant`,
+              content: text(json(r.noi_dung_tra_loi)?.blocks || []).slice(0, index >= rows.length - 2 ? 16000 : 1500),
             },
           ]);
         stage = 'rewrite';
@@ -292,20 +290,30 @@ export function conversationService(
           stageStarted = performance.now();
         };
         const answerMode = input.answerMode || 'auto';
-        const casual = answerMode !== 'documents' && isCasualQuestion(input.question);
-        const followup = casual
-          ? { query: input.question, needsClarification: false }
-          : resolveFollowup(normalizeUserQuestion(input.question), history);
+        const followup = ai.understand
+          ? await ai.understand(input.question, history, { scope: {
+              ownerId: actor.user.id, courseId: String(h.ma_mon_hoc), documentIds: [...documents].sort(),
+              sessionId: input.sessionId || null, lessonScopeHash,
+            } })
+          : fallbackUnderstanding(input.question, history);
+        const intent = followup.intent;
+        log('qa', 'question-understood', { intent, source: followup.understandingSource || 'fallback',
+          hasReference: !!followup.referenceId });
+        const casual = answerMode !== 'documents' && intent === 'casual';
+        const wantsSummary = intent === 'summary';
+        const wantsStudyPlan = intent === 'study_plan';
+        const solvingExercise = intent === 'solve';
+        const formulaQuestion = intent === 'formula';
+        payload.metadata.understanding = { intent: intent || 'knowledge', source: followup.understandingSource || 'fallback',
+          referenceId: followup.referenceId || null, exerciseIndex: followup.exerciseIndex || 0 };
         let query =
           casual || followup.needsClarification || answerMode === 'general'
             ? input.question
-            : documents.length && followup.query === normalizeUserQuestion(input.question)
-              ? await ai.rewrite(followup.query, history)
-              : followup.query;
-        advanceStage(isDocumentSummary(query) ? 'summary' : 'retrieval');
+            : followup.query;
+        advanceStage(wantsSummary ? 'summary' : 'retrieval');
         const summary =
-          !casual && answerMode !== 'general' && !input.sessionId && isDocumentSummary(query)
-            ? await summarize(db, actor, String(h.ma_mon_hoc), documents, regenerateSummary(query))
+          !casual && answerMode !== 'general' && !input.sessionId && wantsSummary
+            ? await summarize(db, actor, String(h.ma_mon_hoc), documents, followup.regenerateSummary)
             : null;
         let sources = summary
           ? summary.sources
@@ -328,7 +336,7 @@ export function conversationService(
                   s.score >= config.RAG_SCORE_THRESHOLD),
             );
         let clarification, interpretation;
-        if (!casual && answerMode !== 'general' && !summary && !isStudyGuidance(query) && !followup.needsClarification && sources.length) {
+        if (!casual && answerMode !== 'general' && !summary && !wantsStudyPlan && !followup.needsClarification && sources.length) {
           const understood = understandFromSources(query, sources);
           if (understood.clarification) clarification = understood.clarification;
           else if (understood.changes.length && understood.query !== query) {
@@ -363,22 +371,16 @@ export function conversationService(
         advanceStage('answer');
         const formulaOriginal =
           !summary &&
+          !solvingExercise &&
           !clarification &&
-          !followup.needsClarification &&
-          /công thức|biểu thức|số mol/i.test(query)
-            ? compoundAnswer(sources, query)
+          !followup.needsClarification
+            ? sourceFormulaPlan(sources, { intent, question: input.question, query })
             : null;
-        const sourceFormulas =
-          formulaOriginal?.blocks.filter((b) => b.type === 'formula_image' && b.source) || [];
-        const preferVisual =
-          formulaOriginal?.status === 'answered' &&
-          sourceFormulas.length === 1 &&
-          !/\s(?:và|đồng thời|cũng như)\s/iu.test(query) &&
-          /[=≈∝]\s*[=≈∝]|[\uFFFD\uE000-\uF8FF]/u.test(sourceFormulas[0].source.anchor);
+        const preferVisual = Boolean(formulaOriginal);
         let answer =
           summary ||
           (followup.needsClarification || clarification
-            ? clarificationAnswer(clarification)
+            ? clarificationAnswer(clarification || followup.clarification)
             : preferVisual
               ? {
                   answer: '',
@@ -390,6 +392,10 @@ export function conversationService(
               : await ai.answer(query, sources, history, {
                   answerMode,
                   courseName: h.ten_mon_hoc,
+                  exerciseContext: followup.exerciseContext,
+                  followupIntent: followup.intent,
+                  understanding: intent ? followup : undefined,
+                  originalQuestion: input.question,
                 }));
         if (answer.sources.some((s) => !sources.some((p) => p.chunkId === s.chunkId)))
           throw new AppError(502, 'INVALID_CITATION', 'Nguồn trả lời ngoài phạm vi.');
@@ -405,8 +411,9 @@ export function conversationService(
         if (
           !clarification &&
           !followup.needsClarification &&
+          !solvingExercise &&
           answer.status === 'insufficient_context' &&
-          /công thức|biểu thức|số mol/i.test(query)
+          (formulaOriginal || formulaQuestion)
         ) {
           const original = formulaOriginal || compoundAnswer(sources, query);
           const candidates = original.blocks
@@ -428,7 +435,20 @@ export function conversationService(
                   ].includes(error.code)
                 )
                   throw error;
+                log('qa', 'formula-crop-unavailable', {
+                  code: error.code,
+                  documentId: block.source.documentId,
+                  pageFrom: block.source.pageFrom,
+                  pageTo: block.source.pageTo,
+                });
               }
+            }
+            if (!blocks.some((block) => block.type === 'formula_image' && block.cloudImage)) {
+              blocks.push({
+                id: `${turn}-source-formula-unavailable`,
+                type: 'paragraph',
+                text: 'Chưa thể hiển thị ảnh công thức. Bạn có thể xem tại trang nguồn trích dẫn.',
+              });
             }
             const cited = new Set(candidates.map((b) => b.source.chunkId));
             answer = {
@@ -478,7 +498,7 @@ export function conversationService(
         }
         if (
           answer.status === 'answered' &&
-          /công thức|biểu thức/i.test(query) &&
+          formulaQuestion &&
           answer.sources.some((s) => /[\uFFFD\uE000-\uF8FF]/u.test(s.content))
         ) {
           const direct = presentationBlocks(answer.answer, answer.sources).filter(
@@ -655,6 +675,12 @@ export function conversationService(
         if (locked) await conversationRepository.releaseConversationLock(db, [lock]);
         db.release();
       }
+    },
+    async rename(owner, id, input) {
+      await repo.conversation(owner, id);
+      const cleanTitle = input.title.trim().normalize('NFC').slice(0, 150);
+      await conversationRepository.renameConversation(pool, [cleanTitle, id]);
+      return dto(await repo.conversation(owner, id));
     },
     async remove(owner, id) {
       await atomic(pool, async (db) => {

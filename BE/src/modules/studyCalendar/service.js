@@ -1,6 +1,7 @@
 import { isFullStudyGoal, coverageReport } from './planCoverage.js';
 import { assertDeletableSession, deleteCancelledSession } from './deleteSession.js';
 import { moveMetadata } from './moveHistory.js';
+import { recoveryMetadata } from './recovery.js';
 import { conversationRepository } from '../conversations/repository.js';
 import { dto as conversationDto } from '../conversations/mapper.js';
 import { notificationInbox, notificationInboxForDb } from './notifications.js';
@@ -23,6 +24,9 @@ import {
 import { ownedEvent, eventPayload } from './google/eventMapper.js';
 import { lessonPlanner } from './lessonPlan.js';
 import { mapRetrievedSource } from '../../rag/documentRetrieval.js';
+import { sharedLearningOutlines } from '../learning/outlineService.js';
+import { scopedSession, selectedCalendarSources, lessonWithinSelectedSources } from './studyScope.js';
+import { clipSessionSource } from '../conversations/sourceIntegrity.js';
 export const SESSION_COMPLETION_MIN_SCORE = 70;
 const normalize = (s) => ({
   ...s,
@@ -31,7 +35,7 @@ const normalize = (s) => ({
 });
 const stableId = (owner, uuid) =>
   BigInt(
-    '0x' + createHash('sha256').update(`erd16-session:${owner}:${uuid}`).digest('hex').slice(0, 15),
+    '0x' + createHash('sha256').update(`study-assistant-session:${owner}:${uuid}`).digest('hex').slice(0, 15),
   ).toString();
 
 export function studyCalendarService(
@@ -41,6 +45,7 @@ export function studyCalendarService(
     adapter = googleAdapter(config),
     clock = () => new Date(),
     planLessons = lessonPlanner(config),
+    outlines = sharedLearningOutlines(pool, config),
   } = {},
 ) {
   async function range(db, owner, from, to, filters = {}) {
@@ -72,7 +77,9 @@ export function studyCalendarService(
           'DOCUMENT_NOT_INDEXED',
           'Tài liệu chưa có nội dung đã xử lý để chia buổi học.',
         );
-      if (isFullStudyGoal(goal.goal)) {
+      if (goal.pageRange && goal.pageRange.to > doc.so_trang)
+        throw new AppError(422, 'INVALID_PAGES', 'Chọn khoảng trang hợp lệ trong tài liệu.');
+      if (!goal.unitIds?.length && !goal.pageRange && isFullStudyGoal(goal.goal)) {
         const pages = new Set(
           chunks.flatMap((ch) =>
             Array.from(
@@ -96,7 +103,37 @@ export function studyCalendarService(
         ...chunks.map((ch) => mapRetrievedSource({ ...ch, ten_tai_lieu: doc.ten_tai_lieu })),
       );
     }
-    return sources;
+    const nodes = await outlines.resolve(owner, goal.courseId, goal);
+    const scoped = goal.pageRange ? sources.map(source => clipSessionSource(source, [{
+      documentId: goal.documentIds[0], pageFrom: goal.pageRange.from, pageTo: goal.pageRange.to,
+    }])).filter(Boolean) : selectedCalendarSources(sources, nodes);
+    if (!scoped.length) throw new AppError(422, 'INVALID_STUDY_SCOPE', 'Chưa có nội dung trong phạm vi đã chọn.');
+    return scoped;
+  }
+  async function prepareSession(owner, input, editing = false) {
+    if (!input.studyScope) return input;
+    if (!editing) {
+      const id = stableId(owner, input.requestId);
+      const [rows] = await sessionRepository.findRequestedSessions(pool, [id, owner], [id]);
+      if (rows.length) {
+        const row = decorate(rows[0]);
+        const saved = json(row.dieu_kien_hoc)?.sessions?.[id];
+        if (String(row.ma_mon_hoc) !== input.courseId ||
+          JSON.stringify(saved?.studyScope) !== JSON.stringify(input.studyScope))
+          throw new AppError(409, 'REQUEST_CONFLICT', 'Mã yêu cầu đã dùng cho phạm vi học khác.');
+        return { ...input, documentId: String(row.ma_tai_lieu), pageFrom: saved.pageFrom,
+          pageTo: saved.pageTo, lesson: row.lesson };
+      }
+    }
+    if (!editing && new Date(input.start) <= clock())
+      throw new AppError(422, 'PAST_SESSION', 'Chọn thời gian tương lai.');
+    const goal = { ...input.studyScope, courseId: input.courseId, goal: input.goal };
+    const sources = await planSources(pool, owner, goal);
+    const prepared = await scopedSession(input, sources, planLessons);
+    const current = await planSources(pool, owner, goal);
+    if (JSON.stringify(current) !== JSON.stringify(sources))
+      throw new AppError(409, 'SOURCE_CHANGED', 'Tài liệu đã thay đổi. Hãy chọn lại nội dung học.');
+    return prepared;
   }
   async function scope(db, owner, input) {
     if (!input.documentId)
@@ -203,7 +240,8 @@ export function studyCalendarService(
       sessions: Object.fromEntries(
         slots.map((s) => [
           existingId || stableId(owner, s.requestId),
-          { pageFrom: s.pageFrom, pageTo: s.pageTo, ...(s.lesson ? { lesson: s.lesson } : {}) },
+          { pageFrom: s.pageFrom, pageTo: s.pageTo, ...(s.lesson ? { lesson: s.lesson } : {}),
+            ...(s.studyScope ? { studyScope: s.studyScope } : {}) },
         ]),
       ),
     };
@@ -237,7 +275,7 @@ export function studyCalendarService(
       // Deterministic provider ID makes an insert retry safe after a lost response.
       if (!eventId && !deleting) {
         eventId = createHash('sha256')
-          .update(config.STUDY_CALENDAR_INSTANCE_ID + ':erd16:' + actor.user.id + ':' + id)
+          .update(config.STUDY_CALENDAR_INSTANCE_ID + ':study-assistant:' + actor.user.id + ':' + id)
           .digest('hex')
           .slice(0, 40);
         await sessionRepository.setGoogleEvent(db, [eventId, id]);
@@ -317,6 +355,24 @@ export function studyCalendarService(
   }
   return {
     sync,
+    async overdue(owner, filters) {
+      const now = clock();
+      const [rows] = await sessionRepository.overdue(pool, owner, now, filters);
+      return { sessions: rows.slice(0, 50).map(decorate).map(dto), hasMore: rows.length > 50,
+        serverNow: now.toISOString() };
+    },
+    async recover(actor, id, version, intent) {
+      return mutate(actor, async (db) => {
+        const row = await get(actor.user.id, id, db);
+        checkVersion(row, version);
+        const conditions = json(row.dieu_kien_hoc);
+        conditions.sessions ||= {};
+        conditions.sessions[id] = recoveryMetadata(row, conditions.sessions[id] || {}, intent, clock());
+        await sessionRepository.savePlanConditions(db, [JSON.stringify(conditions), row.ma_ke_hoach]);
+        if (intent === 'missed') await sessionRepository.setStatus(db, [toDb('cancelled'), id]);
+        return dto(await get(actor.user.id, id, db));
+      });
+    },
     async syncCandidates(owner) {
       const [rows] = await sessionRepository.syncCandidateSessions(pool, owner);
       if (rows.length > 500)
@@ -337,7 +393,7 @@ export function studyCalendarService(
       return {
         sessions: rows.map(dto),
         summary: {
-          total: rows.filter((b) => b.trang_thai !== 'cancelled').length,
+          total: rows.filter((b) => b.trang_thai !== 'cancelled' || b.missedAt).length,
           completed: rows.filter((b) => b.trang_thai === 'completed').length,
         },
         serverNow: clock().toISOString(),
@@ -359,7 +415,7 @@ export function studyCalendarService(
       for (const goal of plan.goals) {
         if (goal.documentIds?.length) {
           const sources = await planSources(pool, owner, goal);
-          partitions.set(goal, await planLessons(goal, sources));
+          partitions.set(goal, await planLessons({ ...goal, fullCoverageRequired: Boolean(goal.unitIds?.length || goal.pageRange) }, sources));
           continue;
         }
         const d = await scope(pool, owner, goal);
@@ -410,7 +466,7 @@ export function studyCalendarService(
       });
       proposal.coverage = [];
       for (const goal of plan.goals.filter(
-        (g) => g.documentIds?.length && isFullStudyGoal(g.goal),
+        (g) => g.documentIds?.length && (g.unitIds?.length || g.pageRange || isFullStudyGoal(g.goal)),
       )) {
         const sources = await planSources(pool, owner, goal);
         const lessons = proposal.slots
@@ -424,7 +480,7 @@ export function studyCalendarService(
             'Chưa đủ giờ để xếp toàn bộ nội dung vào số buổi đã yêu cầu. Hãy bổ sung giờ rảnh; hệ thống không tự bỏ chương.',
             { coverage: report },
           );
-        proposal.coverage.push({ ...report, courseId: goal.courseId });
+        proposal.coverage.push({ ...report, courseId: goal.courseId, selectedParts: Boolean(goal.unitIds?.length || goal.pageRange) });
       }
       proposal.unscheduledLessons = plan.goals.flatMap((goal) =>
         (partitions.get(goal) || [])
@@ -461,14 +517,15 @@ export function studyCalendarService(
       const bounds = weekBounds(plan.week),
         existing = (await range(pool, owner, bounds.from, bounds.to))
           .filter((r) => String(r.ma_buoi_hoc) !== id)
-          .map(dto);
+          .filter((r) => r.trang_thai !== 'cancelled')
+          .map((r) => ({ ...dto(r), status: 'planned' }));
       return { ...suggest(plan, existing, clock()), version: revision(b) };
     },
     async confirm(actor, input) {
       input = { ...input, slots: input.slots.map(normalize) };
       return mutate(actor, async (db) => {
         for (const goal of (input.constraints.goals || []).filter(
-          (g) => g.documentIds?.length && isFullStudyGoal(g.goal),
+          (g) => g.documentIds?.length && (g.unitIds?.length || g.pageRange || isFullStudyGoal(g.goal)),
         )) {
           const sources = await planSources(db, actor.user.id, goal);
           const slots = input.slots.filter((s) => s.courseId === goal.courseId);
@@ -476,7 +533,8 @@ export function studyCalendarService(
             slots.filter((s) => s.lesson).map((s) => ({ lesson: s.lesson })),
             sources,
           );
-          if (slots.length !== goal.sessions || !report.complete)
+          if (slots.length !== goal.sessions || !report.complete ||
+            slots.some(slot => !lessonWithinSelectedSources(slot.lesson, sources)))
             throw new AppError(
               422,
               'INCOMPLETE_LESSON_COVERAGE',
@@ -485,6 +543,11 @@ export function studyCalendarService(
             );
         }
         for (const s of input.slots) {
+          if (s.studyScope) {
+            const sources = await planSources(db, actor.user.id, { ...s.studyScope, courseId: s.courseId, goal: s.goal });
+            if (!lessonWithinSelectedSources(s.lesson, sources) || !coverageReport([{ lesson: s.lesson }], sources).complete)
+              throw new AppError(422, 'LESSON_SCOPE', 'Nội dung buổi học chưa khớp các phần đã chọn.');
+          }
           const document = await scope(db, actor.user.id, s);
           s.courseId = String(document.ma_mon_hoc);
           await checkLesson(db, actor.user.id, s);
@@ -602,10 +665,16 @@ export function studyCalendarService(
       });
     },
     async create(actor, input) {
+      input = await prepareSession(actor.user.id, input);
       const r = await this.confirm(actor, { slots: [input], constraints: {} });
       return r.sessions[0];
     },
     async patch(actor, id, { session: s, version }) {
+      if (s.studyScope) {
+        const current = await get(actor.user.id, id);
+        checkVersion(current, version);
+        s = await prepareSession(actor.user.id, s, true);
+      }
       s = normalize(s);
       return mutate(actor, async (db) => {
         const b = await get(actor.user.id, id, db);
@@ -620,6 +689,13 @@ export function studyCalendarService(
         await collision(db, actor.user.id, [s], id);
         let planId = b.ma_ke_hoach;
         const movement = moveMetadata(b, s, json(b.dieu_kien_hoc)?.sessions?.[id], clock());
+        const retainsAttendance = b.attendance &&
+          +new Date(s.start) === +new Date(b.bat_dau_luc) &&
+          +new Date(s.end) === +new Date(b.ket_thuc_luc) &&
+          s.documentId === String(b.ma_tai_lieu) &&
+          s.pageFrom === b.trang_bat_dau && s.pageTo === b.trang_ket_thuc &&
+          s.goal === b.noi_dung_can_hoc &&
+          JSON.stringify(s.lesson || null) === JSON.stringify(b.lesson || null);
         if (String(doc.ma_mon_hoc) !== String(b.ma_mon_hoc)) {
           planId = await createPlan(db, actor.user.id, String(doc.ma_mon_hoc), [s], {}, id);
         }
@@ -632,11 +708,13 @@ export function studyCalendarService(
             pageFrom: s.pageFrom,
             pageTo: s.pageTo,
             ...(s.lesson ? { lesson: s.lesson } : {}),
+            ...(s.studyScope ? { studyScope: s.studyScope } : {}),
             ...(planId === b.ma_ke_hoach &&
             json(b.dieu_kien_hoc)?.sessions?.[id]?.chatConversationId
               ? { chatConversationId: json(b.dieu_kien_hoc).sessions[id].chatConversationId }
               : {}),
             ...movement,
+            ...(retainsAttendance ? { attendance: b.attendance } : {}),
           };
           await sessionRepository.savePlanConditions(db, [JSON.stringify(c), planId]);
         }

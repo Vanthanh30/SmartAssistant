@@ -4,8 +4,87 @@ const A = accents + accents.toUpperCase();
 const V = 'aeiouyăâêôơưAEIOUYĂÂÊÔƠƯ' + A;
 const fold = text => text.normalize('NFD').replace(/\p{M}/gu, '').replace(/[đĐ]/g, 'd').toLowerCase();
 const stop = new Set('la gi cua cac nhung mot nhieu trong tren ve cho toi hay ban the nao tai sao va voi duoc'.split(' '));
+const VNI_DIACRITIC_MAP = {
+  '\u00F9': '\u0301', '\u00D9': '\u0301', // sắc
+  '\u00F8': '\u0300', '\u00D8': '\u0300', // huyền
+  '\u00FB': '\u0309', '\u00DB': '\u0309', // hỏi
+  '\u00F5': '\u0303', '\u00D5': '\u0303', // ngã
+  '\u00EF': '\u0323', '\u00CF': '\u0323', // nặng
+  '\u00E2': '\u0302', '\u00C2': '\u0302', // ^
+  '\u00E1': '\u0302\u0301', '\u00C1': '\u0302\u0301', // ấ
+  '\u00E0': '\u0302\u0300', '\u00C0': '\u0302\u0300', // ầ
+  '\u00E5': '\u0302\u0309', '\u00C5': '\u0302\u0309', // ẩ
+  '\u00E3': '\u0302\u0303', '\u00C3': '\u0302\u0303', // ẫ
+  '\u00E4': '\u0302\u0323', '\u00C4': '\u0302\u0323', // ậ
+  '\u00EA': '\u0306', '\u00CA': '\u0306', // ă
+  '\u00E9': '\u0306\u0301', '\u00C9': '\u0306\u0301', // ắ
+  '\u00E8': '\u0306\u0300', '\u00C8': '\u0306\u0300', // ằ
+  '\u00FA': '\u0306\u0309', '\u00DA': '\u0306\u0309', // ẳ
+  '\u00FC': '\u0306\u0303', '\u00DC': '\u0306\u0303', // ẵ
+  '\u00EB': '\u0306\u0323', '\u00CB': '\u0306\u0323', // ặ
+};
+
+// Unambiguous VNI-Windows sequences that NEVER occur in Unicode Vietnamese or English
+const VNI_EXCLUSIVE_RE =
+  /[aAeEoOuUyY\u00F4\u00D4\u00F6\u00D6][\u00F9\u00F8\u00FB\u00F5\u00EF\u00D9\u00D8\u00DB\u00D5\u00CF\u00E5\u00C5\u00E4\u00C4\u00FA\u00DA\u00FC\u00DC\u00EB\u00CB]|[\u00F1\u00D1\u00F6\u00D6\u00E6\u00C6]/u;
+
+const UNICODE_VIET_EXT_RE =
+  /[\u0102\u0103\u0110\u0111\u0128\u0129\u0168\u0169\u01A0\u01A1\u01AF\u01B0\u1EA0-\u1EF9]/u;
+
+function decodeVniToken(token) {
+  if (UNICODE_VIET_EXT_RE.test(token)) return token;
+  return token
+    .replace(/\u00F1/g, 'đ')
+    .replace(/\u00D1/g, 'Đ')
+    .replace(/\u00F6/g, 'ư')
+    .replace(/\u00D6/g, 'Ư')
+    .replace(/\u00F4/g, 'ơ')
+    .replace(/\u00D4/g, 'Ơ')
+    // Single-byte VNI i/y vowels MUST run BEFORE 2-char vowel+mark produces Unicode ó/ò/Ó/Ò
+    .replace(/\u00E6/g, 'ỉ')
+    .replace(/\u00C6/g, 'Ỉ')
+    .replace(/\u00F3/g, 'ĩ')
+    .replace(/\u00D3/g, 'Ĩ')
+    .replace(/\u00F2/g, 'ị')
+    .replace(/\u00D2/g, 'Ị')
+    .replace(/\u00EE/g, 'ỵ')
+    .replace(/\u00CE/g, 'Ỵ')
+    .replace(
+      /([aAeEoOuUyYưƯơƠ])([\u00F9\u00F8\u00FB\u00F5\u00EF\u00D9\u00D8\u00DB\u00D5\u00CF\u00E2\u00E1\u00E0\u00E5\u00E3\u00E4\u00C2\u00C1\u00C0\u00C5\u00C3\u00C4\u00EA\u00E9\u00E8\u00FA\u00FC\u00EB\u00CA\u00C9\u00C8\u00DA\u00DC\u00CB])/gu,
+      (_, base, mark) => (base + (VNI_DIACRITIC_MAP[mark] || mark)).normalize('NFC'),
+    )
+    .normalize('NFC');
+}
+
+export function decodeVniText(text = '') {
+  if (!text || !VNI_EXCLUSIVE_RE.test(text)) return text;
+  return text
+    .split('\n')
+    .map((line) => {
+      const strongHits = line.match(new RegExp(VNI_EXCLUSIVE_RE.source, 'gu'));
+      if (!strongHits) return line;
+      const lineIsMostlyVni =
+        !UNICODE_VIET_EXT_RE.test(line) || strongHits.length >= 2;
+      return line.replace(/\S+/gu, (word) => {
+        if (UNICODE_VIET_EXT_RE.test(word)) return word;
+        if (
+          VNI_EXCLUSIVE_RE.test(word) ||
+          (lineIsMostlyVni &&
+            (/[aAeEoOuUyY][\u00E2\u00E1\u00E0\u00E3\u00C2\u00C1\u00C0\u00C3\u00EA\u00E9\u00E8\u00CA\u00C9\u00C8]/u.test(
+              word,
+            ) ||
+              /[\u00F4\u00D4\u00F2\u00D2\u00F3\u00D3\u00EE\u00CE]/u.test(word)))
+        ) {
+          return decodeVniToken(word);
+        }
+        return word;
+      });
+    })
+    .join('\n');
+}
+
 export function cleanDocumentText(text) {
-  let result = text.normalize('NFC').replace(/\r/g, '');
+  let result = decodeVniText(String(text || '')).normalize('NFC').replace(/\r/g, '');
   result = result.replace(/(?<!\p{L})to\s+ạ\s+độ(?!\p{L})/giu, match => /^\p{Lu}/u.test(match) ? 'Tọa độ' : 'tọa độ');
   result = result.replace(/(?<!\p{L})chế(?:t\s*ạ\s*o|\s*t\s*ạ\s*o)(?!\p{L})/giu, match => /^\p{Lu}/u.test(match) ? 'Chế tạo' : 'chế tạo');
   // PDF glyph runs split accented syllables: “nhi ệ t”, “đ ộ”, “chuy ể n”.
@@ -72,7 +151,7 @@ export function formatPassage(text) {
   const flush = () => { if (prose) blocks.push(prose); prose = ''; };
   for (const line of lines) {
     const relation = /[=≈∝]/.test(line);
-    const structural = /^(?:[*•●▪◦]|[-–]\s|[a-z][.)]\s|\d+[.)]\s|BÀI |CHƯƠNG )/.test(line) || /:$/.test(line);
+    const structural = /^(?:[*•●▪◦\uF06C]|[-–]\s|[a-z][.)]\s|\d+[.)]\s|BÀI |CHƯƠNG )/.test(line) || /:$/.test(line);
     const fragment = !/[ăâđêôơư\u1EA0-\u1EF9]/iu.test(line) && /[A-Za-zα-ωΑ-Ω\d]/u.test(line)
       && (line.match(/\p{L}+/gu)||[]).every(word=>word.length<=5);
     if (relation || structural || math && fragment) {

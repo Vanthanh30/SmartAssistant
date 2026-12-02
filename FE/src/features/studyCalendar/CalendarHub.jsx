@@ -23,7 +23,10 @@ import { GoogleConnectionPanel } from "./GoogleConnectionPanel.jsx";
 import { BulkGoogleSync } from "./BulkGoogleSync.jsx";
 import { StudySessionForm } from "./StudySessionForm.jsx";
 import { SessionDetails } from "./SessionDetails.jsx";
-import { calendarKey, loadSessions } from "./api.js";
+import { OverdueSessions } from "./OverdueSessions.jsx";
+import { CalendarLegend } from "./CalendarLegend.jsx";
+import { isOverdue, sessionAppearance } from "./sessionAppearance.js";
+import { calendarKey, calendarWrite, loadSessions, toSession } from "./api.js";
 import { ZONE, localNow, rangeFor, when, businessLabels } from "./dates.js";
 const CalendarView = lazy(() =>
   import("./CalendarView.jsx").then((m) => ({ default: m.CalendarView })),
@@ -52,7 +55,8 @@ export function StudyCalendarPage() {
   const [courseId, setCourse] = useState(""),
     [status, setStatus] = useState(""),
     [form, setForm] = useState(null),
-    [selected, setSelected] = useState(null);
+    [selected, setSelected] = useState(null),
+    [dragNotice, setDragNotice] = useState(null);
   const range = rangeFor(date, view);
   const query = useQuery({
     queryKey: [
@@ -60,14 +64,12 @@ export function StudyCalendarPage() {
       "sessions",
       range,
       courseId,
-      status,
     ],
     queryFn: ({ signal }) =>
       loadSessions(
         {
           ...range,
           ...(courseId ? { courseId } : {}),
-          ...(status ? { status } : {}),
         },
         signal,
       ),
@@ -103,17 +105,23 @@ export function StudyCalendarPage() {
         )
         .toISODate(),
     );
-  const sessions = query.data?.sessions || [],
-    day = DateTime.fromISO(date, { zone: ZONE }),
+  const allSessions = query.data?.sessions || [];
+  const sessions = allSessions.filter((s) => !status ||
+    (["overdue", "awaiting_quiz", "missed"].includes(status)
+      ? sessionAppearance(s, query.data?.serverNow || query.dataUpdatedAt).state === status
+      : s.status === status));
+  const day = DateTime.fromISO(date, { zone: ZONE }),
     week = day.startOf("week");
-  const weekSessions = sessions.filter(
+  const weekSessions = allSessions.filter(
     (s) =>
       DateTime.fromISO(s.start, { zone: ZONE }) >= week &&
       DateTime.fromISO(s.start, { zone: ZONE }) < week.plus({ weeks: 1 }) &&
-      s.status !== "cancelled",
+      (s.status !== "cancelled" || s.missedAt),
   );
   const completed = weekSessions.filter((s) => s.status === "completed").length;
-  const upcoming = sessions
+  const overdueCount = weekSessions.filter((s) => isOverdue(s, query.data?.serverNow || query.dataUpdatedAt)).length;
+  const missedCount = weekSessions.filter((s) => s.missedAt).length;
+  const upcoming = allSessions
     .filter(
       (s) =>
         s.status === "planned" &&
@@ -154,7 +162,7 @@ export function StudyCalendarPage() {
           </Button>
           <Button variant="primary" onClick={() => setChat(true)}>
             <Sparkles size={18} />
-            Lên lịch qua chat
+            Lên lịch
           </Button>
         </div>
       </header>
@@ -282,6 +290,9 @@ export function StudyCalendarPage() {
                   {label}
                 </option>
               ))}
+              <option value="overdue">Quá hạn · chờ xác nhận</option>
+              <option value="awaiting_quiz">Đã xác nhận học</option>
+              <option value="missed">Đã bỏ lỡ</option>
             </select>
           </label>
           <Button
@@ -300,6 +311,7 @@ export function StudyCalendarPage() {
           <Button onClick={() => courses.refetch()}>Thử lại</Button>
         </p>
       )}
+      <OverdueSessions key={courseId} owner={auth.user.id} courseId={courseId} onSelect={setSelected} />
       <div className="calendar-workspace">
         <div className="calendar-main">
           {query.isPending ? (
@@ -330,12 +342,58 @@ export function StudyCalendarPage() {
                   </div>
                 </div>
               )}
+              {dragNotice && (
+                <p
+                  role={dragNotice.isError ? "alert" : "status"}
+                  className={dragNotice.isError ? "field-error" : "session-notice"}
+                >
+                  {dragNotice.text}
+                </p>
+              )}
               <Suspense fallback={<p role="status">Đang mở lịch…</p>}>
                 <CalendarView
+                  now={query.data?.serverNow}
                   date={date}
                   view={view}
                   sessions={sessions}
                   onSelect={setSelected}
+                  onMoveSession={async (s, nextStart, nextEnd, clientErr) => {
+                    if (clientErr === "PAST_SESSION") {
+                      setDragNotice({
+                        isError: true,
+                        text: "Không thể kéo buổi học về thời điểm đã qua.",
+                      });
+                      return false;
+                    }
+                    setDragNotice(null);
+                    try {
+                      await calendarWrite(
+                        `/lich-hoc/${s.id}`,
+                        {
+                          version: s.version,
+                          session: {
+                            ...toSession(s),
+                            start: nextStart,
+                            end: nextEnd,
+                          },
+                        },
+                        auth.csrfToken,
+                        "PATCH",
+                      );
+                      setDragNotice({
+                        isError: false,
+                        text: `Đã dời buổi "${s.title}" sang khung giờ mới.`,
+                      });
+                      refresh();
+                      return true;
+                    } catch (err) {
+                      setDragNotice({
+                        isError: true,
+                        text: err.message || "Chưa thể dời buổi học sang giờ này.",
+                      });
+                      return false;
+                    }
+                  }}
                   onCreate={(slot) => {
                     const now = localNow();
                     let startDt = DateTime.fromISO(slot.start, { zone: ZONE });
@@ -364,31 +422,10 @@ export function StudyCalendarPage() {
                 />
               </Suspense>
               <p className="calendar-hub-help">
-                Bấm vào ô giờ trống trên lịch hoặc nút{" "}
-                <strong>Thêm buổi học</strong> để bổ sung buổi lẻ · Chọn buổi đã
-                có để vào học hoặc dời lịch.
+                Kéo-thả buổi chưa học để đổi giờ nhanh · Bấm vào ô trống hoặc
+                nút <strong>Thêm buổi học</strong> để bổ sung buổi lẻ.
               </p>
-              <div
-                className="calendar-color-legend"
-                aria-label="Màu trạng thái buổi học"
-              >
-                <span>
-                  <i className="planned" />
-                  Chưa học
-                </span>
-                <span>
-                  <i className="moved" />
-                  Đã dời lịch
-                </span>
-                <span>
-                  <i className="completed" />
-                  Đã hoàn thành
-                </span>
-                <span>
-                  <i className="cancelled" />
-                  Đã hủy
-                </span>
-              </div>
+              <CalendarLegend />
             </>
           )}
         </div>
@@ -431,6 +468,7 @@ export function StudyCalendarPage() {
               max={Math.max(1, weekSessions.length)}
               value={completed}
             />
+            <small>{overdueCount} buổi quá hạn · {missedCount} buổi đã bỏ lỡ</small>
           </div>
         </aside>
       </div>
@@ -485,6 +523,7 @@ export function StudyCalendarPage() {
         <SessionDetails
           key={selected.id}
           session={selected}
+          now={query.data?.serverNow}
           csrfToken={auth.csrfToken}
           onClose={() => setSelected(null)}
           onSaved={refresh}

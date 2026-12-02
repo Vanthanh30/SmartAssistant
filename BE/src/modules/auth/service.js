@@ -31,11 +31,11 @@ export async function assertActiveActor(db, config, actor, role) {
 export function authService(pool, config) {
   const key = Buffer.from(config.AUTH_JWT_SECRET || '', 'base64');
   if (key.length !== 32) throw Error('AUTH_JWT_SECRET_REQUIRED');
-  const issuer = 'study-assistant:erd16',
+  const issuer = 'study-assistant:auth',
     audience = 'study-assistant-api:' + config.DB_NAME.toLowerCase();
   let dummy;
   const csrf = (id, nonce) =>
-    nonce + '.' + createHmac('sha256', key).update(`erd16:${id}:${nonce}`).digest('base64url');
+    nonce + '.' + createHmac('sha256', key).update(`study-assistant:${id}:${nonce}`).digest('base64url');
   const get = async (id) => (await authRepository.findUser(pool, [id]))[0][0];
   const sign = (id, nonce, type, exp, iat, authenticatedAt) =>
     new SignJWT({ nonce, tokenType: type, authenticatedAt })

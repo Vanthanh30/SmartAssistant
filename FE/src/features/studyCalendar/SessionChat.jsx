@@ -3,7 +3,15 @@ import { ChatPanel } from "../chat/ChatPanel.jsx";
 import { calendarWrite } from "./api.js";
 import { Button } from "../../components/ui/Button.jsx";
 import { api } from "../../lib/api.js";
-export function SessionChat({ session, lesson, auth, onClose }) {
+export function SessionChat({
+  session,
+  lesson,
+  auth,
+  readingPage = null,
+  externalQuestion = null,
+  onExternalQuestionHandled,
+  onClose,
+}) {
   const client = useQueryClient(),
     key = ["session-conversation", auth.user.id, session.id];
   const getConversation = async (newConversation = false) => {
@@ -76,6 +84,9 @@ export function SessionChat({ session, lesson, auth, onClose }) {
           documentIds={documents}
           sessionId={session.id}
           fixedConversationId={conversation.data.id}
+          readingPage={readingPage}
+          externalQuestion={externalQuestion}
+          onExternalQuestionHandled={onExternalQuestionHandled}
           onNewConversation={() => fresh.mutate()}
         />
       )}

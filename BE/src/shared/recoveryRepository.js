@@ -15,11 +15,11 @@ export const recoveryRepository = {
   },
 
   failDocument(db, parameters) {
-    return tables.documents.update(
-      db,
-      { ma_tai_lieu: parameters[0], trang_thai: 'đang xử lý' },
-      { trang_thai: 'thất bại' },
-    );
+    return db.execute(`UPDATE tai_lieu SET trang_thai =
+      CASE WHEN JSON_EXTRACT(cau_hinh_xu_ly, '$.queue.enabled') = true
+        AND COALESCE(JSON_EXTRACT(cau_hinh_xu_ly, '$.queue.attempts'), 0) < 3
+        THEN 'đã tải lên' ELSE 'thất bại' END
+      WHERE ma_tai_lieu = ? AND trang_thai = 'đang xử lý'`, parameters);
   },
 
   releasePdfLock(db, parameters) {

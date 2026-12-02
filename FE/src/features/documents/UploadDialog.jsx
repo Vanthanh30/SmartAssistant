@@ -1,39 +1,175 @@
-import { useRef, useState } from 'react';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Modal } from '../../components/Modal.jsx';
-import { Button } from '../../components/ui/Button.jsx';
-import { useAuth } from '../auth/useAuth.js';
-import { uploadPdf } from './api.js';
-import { Upload } from 'lucide-react';
-export function UploadDialog({ courseId, limits, onUploaded }) {
+import { useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { Modal } from "../../components/Modal.jsx";
+import { Button } from "../../components/ui/Button.jsx";
+import { useAuth } from "../auth/useAuth.js";
+import { startUploads } from "./uploadTasks.js";
+import { FileText, Upload, X } from "lucide-react";
+
+export function UploadDialog({ courseId, limits, onQueued }) {
   const { data: auth } = useAuth();
   const client = useQueryClient();
   const [open, setOpen] = useState(false);
-  const [file, setFile] = useState(null);
-  const [error, setError] = useState('');
-  const lock = useRef(false); const trigger = useRef(null);
+  const [files, setFiles] = useState([]);
+  const [dragging, setDragging] = useState(false);
+  const [error, setError] = useState("");
+  const trigger = useRef(null);
+  const fileInputRef = useRef(null);
   const maxBytes = limits?.maxFileBytes ?? 20 * 1024 ** 2;
-  const mutation = useMutation({ mutationFn: selected => uploadPdf(courseId, selected, auth.csrfToken),
-    onSuccess: async result => {
-      await client.invalidateQueries({ queryKey: ['documents', 'list', auth.user.id, courseId] });
-      setOpen(false); setFile(null); onUploaded(result); queueMicrotask(() => trigger.current?.focus());
-    }, onSettled: () => { lock.current = false; } });
-  const changeOpen = next => { if (lock.current || mutation.isPending) return; setOpen(next); setFile(null); setError(''); mutation.reset(); if (!next) queueMicrotask(() => trigger.current?.focus()); };
-  const submit = event => {
-    event.preventDefault(); if (lock.current) return; setError('');
-    if (!file) return setError('Chọn một file PDF.');
-    if (!/\.pdf$/i.test(file.name) || file.type !== 'application/pdf') return setError('Chỉ nhận file .pdf có định dạng application/pdf.');
-    if (!file.size || file.size > maxBytes) return setError(`PDF phải có dữ liệu và không quá ${Math.floor(maxBytes / 1024 ** 2)} MB.`);
-    lock.current = true; mutation.mutate(file);
+
+  const changeOpen = (next) => {
+    setOpen(next);
+    setFiles([]);
+    setDragging(false);
+    setError("");
+    if (!next) queueMicrotask(() => trigger.current?.focus());
   };
-  return <><Button variant="primary" ref={trigger} onClick={() => changeOpen(true)}><Upload size={17} aria-hidden="true"/>Tải PDF</Button>
-    <Modal open={open} onOpenChange={changeOpen} title="Tải tài liệu PDF" description="Tài liệu được lưu riêng tư trong môn học của bạn.">
-      <form onSubmit={submit} noValidate><p>Chỉ nhận PDF có lớp văn bản, tối đa {Math.floor(maxBytes / 1024 ** 2)} MB/file. Không hỗ trợ OCR; bảng, hình và công thức có thể trích xuất không đầy đủ.</p>
-        <p className="privacy-notice">PDF được lưu riêng tư trên Cloudinary. Khi dùng trợ lý AI, câu hỏi và các trích đoạn liên quan được gửi tới mô hình để tạo câu trả lời có nguồn.</p>
-        {limits && <p className="hint">Hạn mức: {limits.maxDocumentsPerCourse} tài liệu/môn; {Math.floor(limits.maxCourseBytes / 1024 ** 2)} MB/môn và {Math.floor(limits.maxUserBytes / 1024 ** 2)} MB/tài khoản.</p>}
-        <label htmlFor="pdf-upload">File PDF</label><input id="pdf-upload" type="file" accept="application/pdf,.pdf" disabled={mutation.isPending} aria-describedby="pdf-upload-error" onChange={event => { setFile(event.target.files?.[0] ?? null); setError(''); mutation.reset(); }}/>
-        {(error || mutation.isError) && <p id="pdf-upload-error" role="alert" className="field-error">{error || mutation.error.message}</p>}
-        {mutation.isPending && <p role="status">Đang tải PDF lên máy chủ…</p>}
-        <div className="actions"><Button disabled={mutation.isPending} onClick={() => changeOpen(false)}>Hủy</Button><Button variant="primary" type="submit" disabled={mutation.isPending}>{mutation.isPending ? 'Đang tải…' : 'Tải lên'}</Button></div>
-      </form></Modal></>;
+
+  const addPickedFiles = (pickedList) => {
+    const incoming = Array.from(pickedList || []);
+    if (!incoming.length) return;
+    setError("");
+    const next = [...files];
+    for (const candidate of incoming) {
+      if (
+        !/\.pdf$/i.test(candidate.name) ||
+        (candidate.type && candidate.type !== "application/pdf")
+      ) {
+        setError(`"${candidate.name}" không phải file PDF hợp lệ.`);
+        continue;
+      }
+      if (!candidate.size || candidate.size > maxBytes) {
+        setError(
+          `"${candidate.name}" vượt quá giới hạn ${Math.floor(maxBytes / 1024 ** 2)} MB.`,
+        );
+        continue;
+      }
+      const exists = next.some(
+        (f) => f.name === candidate.name && f.size === candidate.size,
+      );
+      if (!exists) next.push(candidate);
+    }
+    setFiles(next);
+  };
+
+  const removeFile = (index) => {
+    setFiles((prev) => prev.filter((_, i) => i !== index));
+  };
+
+  const submit = (event) => {
+    event.preventDefault();
+    setError("");
+    if (!files.length) {
+      setError("Hãy chọn hoặc kéo-thả ít nhất một file PDF.");
+      return;
+    }
+    void startUploads({ files, courseId, userId: auth.user.id, csrfToken: auth.csrfToken, client });
+    onQueued?.();
+    changeOpen(false);
+  };
+
+  return (
+    <>
+      <Button variant="primary" ref={trigger} onClick={() => changeOpen(true)}>
+        <Upload size={17} aria-hidden="true" />
+        Tải PDF
+      </Button>
+      <Modal
+        open={open}
+        onOpenChange={changeOpen}
+        title="Tải tài liệu PDF"
+        description="Kéo-thả hoặc chọn cùng lúc nhiều file PDF vào môn học của bạn."
+      >
+        <form onSubmit={submit} noValidate>
+          <div
+            className={`pdf-dropzone ${dragging ? "is-dragging" : ""}`}
+            onDragOver={(e) => {
+              e.preventDefault();
+              setDragging(true);
+            }}
+            onDragLeave={(e) => {
+              e.preventDefault();
+              setDragging(false);
+            }}
+            onDrop={(e) => {
+              e.preventDefault();
+              setDragging(false);
+              addPickedFiles(e.dataTransfer.files);
+            }}
+            onClick={() => {
+              fileInputRef.current?.click();
+            }}
+          >
+            <Upload size={26} aria-hidden="true" />
+            <strong>Kéo-thả các file PDF vào đây hoặc bấm để chọn</strong>
+            <span>
+              Hỗ trợ chọn nhiều file cùng lúc · Tối đa{" "}
+              {Math.floor(maxBytes / 1024 ** 2)} MB/file (PDF có lớp văn bản)
+            </span>
+            <input
+              ref={fileInputRef}
+              id="pdf-upload"
+              type="file"
+              multiple
+              accept="application/pdf,.pdf"
+
+              style={{ display: "none" }}
+              onChange={(event) => {
+                addPickedFiles(event.target.files);
+                event.target.value = "";
+              }}
+            />
+          </div>
+
+          {files.length > 0 && (
+            <ul className="pdf-picked-list" aria-label="Các file đã chọn">
+              {files.map((f, idx) => (
+                <li key={`${f.name}:${f.size}`}>
+                  <FileText size={16} aria-hidden="true" />
+                  <span className="pdf-picked-name" title={f.name}>
+                    {f.name}
+                  </span>
+                  <small>{(f.size / 1024 ** 2).toFixed(2)} MB</small>
+                  <button
+                    type="button"
+                    aria-label={`Bỏ chọn ${f.name}`}
+
+                    onClick={() => removeFile(idx)}
+                  >
+                    <X size={15} />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+
+          {limits && (
+            <p className="hint">
+              Hạn mức: {limits.maxDocumentsPerCourse} tài liệu/môn ·{" "}
+              {Math.floor(limits.maxCourseBytes / 1024 ** 2)} MB/môn.
+            </p>
+          )}
+          {error && (
+            <p id="pdf-upload-error" role="alert" className="field-error">
+              {error}
+            </p>
+          )}
+          <div className="actions">
+            <Button onClick={() => changeOpen(false)}>
+              Hủy
+            </Button>
+            <Button
+              variant="primary"
+              type="submit"
+              disabled={!files.length}
+            >
+              {files.length > 1
+                  ? `Tải lên ${files.length} file`
+                  : "Tải lên"}
+            </Button>
+          </div>
+        </form>
+      </Modal>
+    </>
+  );
 }

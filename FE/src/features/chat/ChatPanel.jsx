@@ -1,5 +1,5 @@
-import { lazy, Suspense, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { useSearchParams, Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../lib/api.js";
 import { useAuth } from "../auth/useAuth.js";
@@ -8,8 +8,15 @@ import { CitationSource } from "./CitationSource.jsx";
 import { Modal } from "../../components/Modal.jsx";
 import { MessageList } from "./MessageList.jsx";
 import { chatErrorMessage } from "./errorMessage.js";
-import { Link } from "react-router-dom";
-import { Sparkles, Send, MessageSquare, Plus } from "lucide-react";
+import {
+  Sparkles,
+  Send,
+  MessageSquare,
+  Plus,
+  History,
+  ChevronDown,
+  ArrowRight,
+} from "lucide-react";
 import { DocumentScope } from "./DocumentScope.jsx";
 import { questionRequest } from "./questionRequest.js";
 import {
@@ -39,6 +46,9 @@ export function ChatPanel({
   onPendingChange,
   sessionId = null,
   fixedConversationId = null,
+  readingPage = null,
+  externalQuestion = null,
+  onExternalQuestionHandled,
   onNewConversation,
 }) {
   const client = useQueryClient();
@@ -50,6 +60,19 @@ export function ChatPanel({
   const validId = conversationId && /^[1-9][0-9]{0,19}$/.test(conversationId);
   const [scheduling, setScheduling] = useState(false);
   const [practice, setPractice] = useState(null);
+  const [historyMenuOpen, setHistoryMenuOpen] = useState(false);
+  const historyMenuRef = useRef(null);
+
+  useEffect(() => {
+    if (!historyMenuOpen) return;
+    const onOutside = (e) => {
+      if (!historyMenuRef.current?.contains(e.target)) {
+        setHistoryMenuOpen(false);
+      }
+    };
+    document.addEventListener("pointerdown", onOutside);
+    return () => document.removeEventListener("pointerdown", onOutside);
+  }, [historyMenuOpen]);
   const [question, setQuestion] = useState("");
   const [pending, updatePending] = useState(false);
   const setPending = (value) => {
@@ -64,6 +87,31 @@ export function ChatPanel({
   const [failure, setFailure] = useState(null);
   const [request, setRequest] = useState(null);
   const [citation, setCitation] = useState(null);
+  const [narrowViewport, setNarrowViewport] = useState(
+    () =>
+      typeof window !== "undefined" &&
+      window.matchMedia("(max-width: 1050px)").matches,
+  );
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const mq = window.matchMedia("(max-width: 1050px)");
+    const onChange = (e) => setNarrowViewport(e.matches);
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
+
+  const useModalCitation = Boolean(sessionId || narrowViewport);
+  const handleSelectCitation = (source) => {
+    setCitation((prev) =>
+      prev &&
+      String(prev.documentId) === String(source.documentId) &&
+      String(prev.chunkId) === String(source.chunkId) &&
+      prev.pageFrom === source.pageFrom
+        ? null
+        : source,
+    );
+  };
   const transcript = useQuery({
     queryKey: ["chat", auth?.user.id, courseId, conversationId],
     enabled: isActive && !!validId,
@@ -85,6 +133,51 @@ export function ChatPanel({
       return detail;
     },
   });
+  const recentConversations = useQuery({
+    queryKey: ["chat-recent-list", auth?.user.id, courseId],
+    enabled: isActive && !sessionId && !!auth,
+    retry: false,
+    staleTime: 15000,
+    queryFn: ({ signal }) =>
+      api(`/conversations?courseId=${courseId}&page=1&pageSize=12`, {
+        signal,
+        envelope: true,
+      }),
+  });
+  const docTopicsQuery = useQuery({
+    queryKey: ["chat-doc-topics", auth?.user.id, courseId],
+    enabled: isActive && readyDocumentCount > 0 && !!auth,
+    retry: false,
+    staleTime: 30000,
+    queryFn: ({ signal }) =>
+      api(`/courses/${courseId}/documents?page=1&pageSize=50`, {
+        signal,
+        envelope: true,
+      }),
+  });
+  const scopedReadyDocs = (docTopicsQuery.data?.data || []).filter(
+    (d) =>
+      d.status === "ready" &&
+      (documentIds === null || documentIds.includes(d.id)),
+  );
+  const detectedTopics = [
+    ...new Set(scopedReadyDocs.flatMap((d) => d.topics || [])),
+  ];
+  const suggestedPrompts =
+    readyDocumentCount > 0 && !invalidScope
+      ? [
+          "Tóm tắt các ý chính và kiến thức trọng tâm của tài liệu",
+          ...(detectedTopics[0]
+            ? [`Giải thích chi tiết phần ${detectedTopics[0]}`]
+            : []),
+          detectedTopics[1]
+            ? `Cho ví dụ minh họa dễ hiểu về ${detectedTopics[1]}`
+            : "Tổng hợp các công thức hoặc quy tắc quan trọng cần nhớ",
+          ...(sessionId
+            ? []
+            : ["Tạo bài luyện tập trắc nghiệm từ tài liệu này"]),
+        ].slice(0, 4)
+      : [];
   async function submit(
     replay = false,
     supplied = null,
@@ -168,6 +261,9 @@ export function ChatPanel({
       await client.invalidateQueries({
         queryKey: ["chat", auth.user.id, courseId, attempt.id],
       });
+      void client.invalidateQueries({
+        queryKey: ["chat-recent-list", auth.user.id, courseId],
+      });
       setRequest(null);
     } catch (error) {
       setFailure({
@@ -207,21 +303,99 @@ export function ChatPanel({
         message.status === "failed" &&
         message.requestId === failure.requestId,
     );
+
+  useEffect(() => {
+    if (!externalQuestion || pending) return;
+    const q = externalQuestion;
+    onExternalQuestionHandled?.();
+    void submit(false, null, q);
+  }, [externalQuestion, pending]);
+
   return (
-    <div className="chat-workspace">
+    <div
+      className={`chat-workspace ${!useModalCitation && citation ? "has-source" : ""}`}
+    >
       <section className="chat-panel" aria-label="Hỏi đáp môn học">
         <div className="chat-heading">
           <h2>
             <Sparkles size={23} aria-hidden="true" />
             {sessionId ? "Hỏi đáp buổi học" : "Hỏi tài liệu môn học"}
           </h2>
-          <div className="actions">
-            <Link to={`/app/history?courseId=${courseId}`}>
-              Lịch sử môn học
-            </Link>
-            <Button
+          <div className="chat-header-actions">
+            {!sessionId && (
+              <div className="chat-history-dropdown" ref={historyMenuRef}>
+                <button
+                  type="button"
+                  className={`chat-toolbar-btn ${historyMenuOpen ? "is-open" : ""}`}
+                  disabled={pending}
+                  aria-expanded={historyMenuOpen}
+                  onClick={() => setHistoryMenuOpen((v) => !v)}
+                >
+                  <History size={16} aria-hidden="true" />
+                  <span>Lịch sử</span>
+                  {recentConversations.data?.meta?.total > 0 && (
+                    <span className="chat-history-badge">
+                      {recentConversations.data.meta.total}
+                    </span>
+                  )}
+                  <ChevronDown size={15} aria-hidden="true" />
+                </button>
+                {historyMenuOpen && (
+                  <div className="chat-history-popover" role="menu">
+                    <div className="chat-history-popover-head">
+                      <strong>Hội thoại gần đây</strong>
+                      <Link
+                        to={`/app/history?courseId=${courseId}`}
+                        onClick={() => setHistoryMenuOpen(false)}
+                      >
+                        Xem tất cả <ArrowRight size={13} />
+                      </Link>
+                    </div>
+                    {!recentConversations.data?.data?.length ? (
+                      <p className="chat-history-empty">
+                        Chưa có hội thoại nào trong môn học này.
+                      </p>
+                    ) : (
+                      <ul className="chat-history-popover-list">
+                        {recentConversations.data.data.map((conv) => {
+                          const active = String(conv.id) === String(conversationId);
+                          return (
+                            <li key={conv.id}>
+                              <button
+                                type="button"
+                                className={active ? "is-active" : ""}
+                                onClick={() => {
+                                  setParams((previous) => {
+                                    const next = new URLSearchParams(previous);
+                                    next.set("conversation", conv.id);
+                                    return next;
+                                  });
+                                  setCitation(null);
+                                  setFailure(null);
+                                  setRequest(null);
+                                  setHistoryMenuOpen(false);
+                                }}
+                              >
+                                <span className="chat-history-item-title">
+                                  {conv.title || `Hội thoại #${conv.id}`}
+                                </span>
+                                <small>{conv.messageCount} tin nhắn</small>
+                              </button>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+            <button
+              type="button"
+              className="chat-toolbar-btn is-new"
               disabled={pending}
               onClick={() => {
+                setHistoryMenuOpen(false);
                 if (sessionId) {
                   onNewConversation?.();
                   return;
@@ -238,8 +412,8 @@ export function ChatPanel({
               }}
             >
               <Plus size={16} aria-hidden="true" />
-              Hội thoại mới
-            </Button>
+              <span>Hội thoại mới</span>
+            </button>
           </div>
         </div>
         {!scheduling && (
@@ -283,25 +457,60 @@ export function ChatPanel({
                 </Link>
               </p>
             )}
-            {!conversationId && !pending && (
-              <div className="chat-empty">
-                <span className="empty-icon">
-                  <MessageSquare size={28} aria-hidden="true" />
-                </span>
-                <h3>Cùng khám phá tài liệu của bạn</h3>
-                <p>
-                  Đặt câu hỏi, tìm ý chính hoặc làm rõ một khái niệm.
-                  <br />
-                  Mở nguồn trích dẫn để kiểm tra câu trả lời.
-                </p>
-              </div>
-            )}
+            {(!conversationId ||
+              (transcript.data && transcript.data.messages.length === 0)) &&
+              !pending && (
+                <div className="chat-empty">
+                  <span className="empty-icon">
+                    <MessageSquare size={28} aria-hidden="true" />
+                  </span>
+                  <h3>Cùng khám phá tài liệu của bạn</h3>
+                  <p>
+                    Chọn nhanh một gợi ý bên dưới hoặc tự gõ câu hỏi về khái
+                    niệm, công thức trong tài liệu.
+                  </p>
+                  {suggestedPrompts.length > 0 && (
+                    <div
+                      className="chat-suggested-prompts"
+                      aria-label="Gợi ý câu hỏi nhanh"
+                    >
+                      {suggestedPrompts.map((promptText) => (
+                        <button
+                          key={promptText}
+                          type="button"
+                          className="chat-prompt-chip"
+                          disabled={blocked || pending}
+                          onClick={() => void submit(false, null, promptText)}
+                        >
+                          <Sparkles size={14} aria-hidden="true" />
+                          <span>{promptText}</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
             <MessageList
               messages={transcript.data?.messages ?? []}
-              onCitation={setCitation}
+              onCitation={handleSelectCitation}
+              activeCitation={citation}
               onCheckRequest={(message) => {
                 setQuestion(message.content);
                 void transcript.refetch({ cancelRefetch: false });
+              }}
+              onFollowUp={(followUpText) =>
+                void submit(false, null, followUpText)
+              }
+              onPracticeFromAnswer={() => {
+                const recent = recentPracticeTopics(
+                  transcript.data?.messages || [],
+                );
+                setPractice({
+                  topic: recent[0] || detectedTopics[0] || null,
+                  suggestions: recent,
+                  question: "Tạo bài luyện tập trắc nghiệm",
+                  conversationId,
+                });
               }}
               pending={pending}
               pendingQuestion={request?.question}
@@ -322,7 +531,7 @@ export function ChatPanel({
                 />
               </Suspense>
             )}
-            {citation && (
+            {useModalCitation && citation && (
               <Modal
                 open
                 onOpenChange={(open) => {
@@ -349,14 +558,13 @@ export function ChatPanel({
                     onClick={() => submit(!failure.details?.newRequestRequired)}
                   >
                     {failure.details?.newRequestRequired
-                      ? "Gửi lại bằng yêu cầu mới"
-                      : "Kiểm tra lại cùng yêu cầu"}
+                      ? "Gửi lại câu hỏi"
+                      : "Kiểm tra lại kết quả"}
                   </Button>
                 )}
                 {failure.details?.newRequestRequired && (
                   <p className="hint">
-                    Yêu cầu mới dùng UUID mới và tính vào hạn mức hỏi của hệ
-                    thống; Yêu cầu cũ sẽ không tự chạy lại.
+                    Hệ thống sẽ gửi lại câu hỏi này như một lượt hỏi mới.
                   </p>
                 )}
               </div>
@@ -378,6 +586,24 @@ export function ChatPanel({
               void submit();
             }}
           >
+            {sessionId && readingPage && !pending && (
+              <div className="chat-reading-page-bar">
+                <button
+                  type="button"
+                  className="chat-prompt-chip"
+                  onClick={() =>
+                    void submit(
+                      false,
+                      null,
+                      `Giải thích ngắn gọn nội dung trọng tâm của trang ${readingPage} đang mở`,
+                    )
+                  }
+                >
+                  <Sparkles size={13} aria-hidden="true" />
+                  <span>Hỏi nhanh về trang {readingPage} đang đọc</span>
+                </button>
+              </div>
+            )}
             <label htmlFor="chat-question">Câu hỏi của bạn</label>
             <textarea
               id="chat-question"
@@ -432,6 +658,13 @@ export function ChatPanel({
           </form>
         )}
       </section>
+      {!useModalCitation && citation && (
+        <CitationSource
+          key={`${citation.documentId}:${citation.chunkId}`}
+          citation={citation}
+          close={() => setCitation(null)}
+        />
+      )}
     </div>
   );
 }

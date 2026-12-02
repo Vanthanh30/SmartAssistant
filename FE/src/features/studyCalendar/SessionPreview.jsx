@@ -21,7 +21,7 @@ import { TimeWindows } from "./TimeWindows.jsx";
 import { initialPlan } from "./draft.js";
 import { sessionStudyPath } from "./sessionStudyModel.js";
 import { sessionPreviewModel } from "./sessionPreviewModel.js";
-import { ZONE, when, weekOf } from "./dates.js";
+import { ZONE, when, weekOf, localNow } from "./dates.js";
 import { calendarWrite, toSession } from "./api.js";
 import { deleteStudySession } from "./deleteStudySession.js";
 import { sessionAppearance } from "./sessionAppearance.js";
@@ -33,19 +33,33 @@ export function SessionDetails({
   onClose,
   onSaved,
   onEdit,
+  now,
 }) {
   const { data: auth } = useAuth(),
     supportsCourseBasedScheduling = auth?.schemaVersion === 16;
   const model = sessionPreviewModel(session);
-  const appearance = sessionAppearance(session);
+  const appearance = sessionAppearance(session, now);
   const client = useQueryClient();
   const [moving, setMoving] = useState(false),
     [googleOpen, setGoogleOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [confirmMissed, setConfirmMissed] = useState(false);
   const [constraints, setConstraints] = useState(() => ({
     ...initialPlan(),
     ...(draftPlan?.free?.length ? draftPlan : {}),
-    week: weekOf(session.start),
+    week: weekOf(new Date(session.start) < new Date(now || new Date()) ? (now || localNow().toISODate()) : session.start),
+    studyFrom: undefined,
+    studyTo: undefined,
+    goals: [{
+      courseId: session.courseId,
+      documentId: session.documentId,
+      pageFrom: session.pageFrom,
+      pageTo: session.pageTo,
+      goal: session.goal || session.title,
+      sessions: 1,
+      duration: Math.min(180, Math.max(15, Math.round((new Date(session.end) - new Date(session.start)) / 60000))),
+      priority: "normal",
+    }],
     locked: [],
   }));
   const [suggestions, setSuggestions] = useState(null);
@@ -106,7 +120,7 @@ export function SessionDetails({
       calendarWrite(
         `/lich-hoc/${session.id}`,
         {
-          version: suggestions.version,
+          version: slot.version ?? suggestions?.version ?? session.version,
           session: { ...toSession(session), start: slot.start, end: slot.end },
         },
         csrfToken,
@@ -198,6 +212,24 @@ export function SessionDetails({
           <span className="session-google-badge">Đã đồng bộ Google</span>
         )}
       </div>
+      {appearance.state === "overdue" && (
+        <section className="session-recovery-panel">
+          <h3>Buổi này đã qua giờ và chưa được xác nhận</h3>
+          <p>Nếu đã học, hãy xác nhận để ngừng nhắc quá hạn. Tiến độ hoàn thành vẫn cần Quiz đạt tối thiểu {session.completionThreshold || 70}%.</p>
+          <div className="actions">
+            <Button disabled={busy} onClick={() => action.mutate({ path: "xac-nhan-da-hoc" })}>Tôi đã học</Button>
+            <Button disabled={busy} variant="primary" onClick={() => setMoving(true)}>Sắp xếp học bù</Button>
+            <Button disabled={busy} onClick={() => setConfirmMissed((v) => !v)}>Bỏ qua buổi này</Button>
+          </div>
+          {confirmMissed && <div>
+            <p>Ghi nhận buổi đã bỏ lỡ và giữ lịch sử. Nội dung này chưa được tính hoàn thành; bạn có thể lên một buổi bổ sung sau.</p>
+            <Button disabled={busy} onClick={() => action.mutate({ path: "bo-qua" })}>Xác nhận bỏ lỡ</Button>
+            <Button disabled={busy} onClick={() => setConfirmMissed(false)}>Quay lại</Button>
+          </div>}
+        </section>
+      )}
+      {appearance.state === "awaiting_quiz" && <p className="session-notice">Bạn đã xác nhận đã học. Vào buổi học để làm Quiz đạt tối thiểu {session.completionThreshold || 70}% rồi đánh dấu hoàn thành.</p>}
+      {appearance.state === "missed" && <p className="hint">Buổi đã bỏ lỡ được giữ trong lịch sử và không được tính hoàn thành.</p>}
       <div className="session-preview-time">
         <Clock3 size={20} />
         <div>
@@ -217,6 +249,12 @@ export function SessionDetails({
           .
         </p>
       )}
+      {session.moveHistory?.length > 0 && <details className="session-move-history">
+        <summary>Lịch sử dời buổi ({session.moveHistory.length})</summary>
+        <ul>{session.moveHistory.map((entry, index) => <li key={index}>
+          {when(entry.from.start)} → {when(entry.to.start)}{entry.reason === "makeup" ? " · Học bù buổi quá hạn" : ""}
+        </li>)}</ul>
+      </details>}
       <section className="session-preview-content">
         <h3>Học gì trong buổi này?</h3>
         {session.lesson?.topics?.length > 0 && (
@@ -329,6 +367,7 @@ export function SessionDetails({
             Chọn giờ bạn rảnh. Lịch chỉ thay đổi sau khi bạn xác nhận một khung
             giờ.
           </p>
+          <p className="hint">Giữ nguyên nội dung và thời lượng buổi học. Các buổi khác giữ lịch hiện tại; nếu buổi tiếp theo cần kiến thức buổi này, hãy kiểm tra thứ tự trước khi xác nhận.</p>
           <label>
             Tuần học
             <input

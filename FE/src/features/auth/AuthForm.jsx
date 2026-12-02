@@ -9,8 +9,12 @@ import { sessionKey, useAuth } from "./useAuth.js";
 import { StatusPanel } from "../../components/StatusPanel.jsx";
 import { Brand } from '../../components/Brand.jsx';
 import { BookOpen, Sparkles, Layers, Eye, EyeOff } from 'lucide-react';
-const homeForRole = (role) =>
-  role === "admin" ? "/admin/dashboard" : "/app/courses";
+const homeForRole = (role, isNewRegistration = false) =>
+  role === "admin"
+    ? "/admin/dashboard"
+    : isNewRegistration
+      ? "/app/courses"
+      : "/app/overview";
 export function AuthForm({ mode }) {
   const isRegister = mode === "register";
   const isAdmin = mode === "admin";
@@ -44,7 +48,7 @@ export function AuthForm({ mode }) {
     },
     onSuccess: (data) => {
       client.setQueryData(sessionKey, data);
-      navigate(homeForRole(data.user.role), { replace: true });
+      navigate(homeForRole(data.user.role, isRegister), { replace: true });
     },
     onError: (error) => {
       for (const [name, message] of Object.entries(error.fields ?? {}))
@@ -145,7 +149,7 @@ export function AuthForm({ mode }) {
         </button>
         {isRegister && (
           <p className="hint">
-            Mật khẩu từ 8–72 byte UTF-8; ký tự có dấu có thể dùng nhiều byte.
+            Mật khẩu tối thiểu 8 ký tự để bảo vệ tài khoản của bạn.
           </p>
         )}
         {mutation.isError && (

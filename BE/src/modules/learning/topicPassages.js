@@ -1,5 +1,7 @@
+import { decodeVniText } from '../conversations/documentAnswer.js';
+
 const fold = (value) =>
-  (value || '')
+  decodeVniText(value || '')
     .normalize('NFD')
     .replace(/\p{M}/gu, '')
     .replace(/đ/giu, 'd')
@@ -33,7 +35,10 @@ function topicTokens(text) {
 function matchesTopic(targetText, topicNeedle, isHeading = false) {
   const foldedTarget = fold(targetText);
   const cleanNeedle = topicNeedle
-    .replace(/^(?:cau(?:\s+hoi)?\s+\d+\s*[:.)-]?\s*|thi|bai|chuong|chu de|chuyen de|phan|muc)\s*/g, '')
+    .replace(
+      /^(?:(?:cau(?:\s+hoi)?|chuong|phan|bai|chu de|chuyen de|muc|chapter|part|unit|lesson|topic|module)\s+(?:[ivxlcdm]+|\d+(?:\s*[-–,]\s*\d+)*)\s*[:.)-]?\s*|thi\s+)/g,
+      '',
+    )
     .trim();
   if (!cleanNeedle) return false;
   if (foldedTarget.includes(topicNeedle) || foldedTarget.includes(cleanNeedle)) return true;
@@ -57,9 +62,10 @@ function matchesTopic(targetText, topicNeedle, isHeading = false) {
 // Select exact named sections before sending evidence to AI. Original text/offsets stay intact.
 export function topicRanges(content, topics) {
   if (!topics?.length) return [{ start: 0, end: content.length }];
+  const decodedContent = decodeVniText(content);
   const headings = [
-    ...content.matchAll(
-      /^\s*(?:#{1,3}\s+|(?:CÂU(?:\s+HỎI)?|CHƯƠNG|BÀI|CHỦ ĐỀ|CHUYÊN ĐỀ|PHẦN|MỤC|VẤN ĐỀ|CHAPTER|UNIT|LESSON|TOPIC|SECTION|MODULE|PART)\s+\d+(?:\s*[-–]\s*\d+)*\s*[:|.-]?\s*|[IVX]+[.)]\s+|[A-Z][.)]\s+|\d+(?:\.\d+)*\s*(?:[.)|])\s+)([^\n]+)$/gimu,
+    ...decodedContent.matchAll(
+      /^\s*(?:#{1,3}\s+|(?:CÂU(?:\s+HỎI)?|CHƯƠNG|BÀI|CHỦ ĐỀ|CHUYÊN ĐỀ|PHẦN|MỤC|VẤN ĐỀ|CHAPTER|UNIT|LESSON|TOPIC|SECTION|MODULE|PART)\s+(?:[IVXLCDM]+|\d+(?:\s*[-–]\s*\d+)*)\s*[:|.-]?\s*|[IVX]+[.)]\s+|[A-Z][.)]\s+|\d+(?:\.\d+)*\s*(?:[.)|])\s+)([^\n]+)$/gimu,
     ),
   ].filter((m) => {
     const title = m[1].trim();
@@ -89,8 +95,12 @@ export function topicRanges(content, topics) {
     : [];
 }
 
-export function topicsCovered(verdict, topics) {
+export function topicsCovered(verdict, topics, itemCount = Infinity) {
   if (!topics?.length) return true;
   const covered = verdict?.coveredTopicIndices;
-  return Array.isArray(covered) && topics.every((_, index) => covered.includes(index));
+  if (!Array.isArray(covered)) return false;
+  if (topics.length > itemCount) {
+    return new Set(covered).size >= Math.min(topics.length, Math.max(1, itemCount));
+  }
+  return topics.every((_, index) => covered.includes(index));
 }

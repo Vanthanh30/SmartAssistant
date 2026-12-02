@@ -30,7 +30,7 @@ export function reconcileNotifications(previous = {}, sessions, now) {
     snapshots[session.id] = { key: contentKey, generation, status: session.status };
     for (const item of items.filter((n) => n.session.id === session.id)) {
       if (
-        (changed || session.status !== 'planned') &&
+        (changed || session.status !== 'planned' || session.attendance) &&
         ['before', 'start', 'missed', 'moved'].includes(item.kind)
       ) {
         item.read = true;
@@ -59,9 +59,9 @@ export function reconcileNotifications(previous = {}, sessions, now) {
           read: false,
         });
     };
-    if (old && session.status === 'cancelled' && old.status !== 'cancelled') add('cancelled', now);
+    if (old && session.status === 'cancelled' && old.status !== 'cancelled' && !session.missedAt) add('cancelled', now);
     if (changed && session.status === 'planned') add('moved', now);
-    if (session.status !== 'planned') continue;
+    if (session.status !== 'planned' || session.attendance) continue;
     const start = +new Date(session.start),
       end = +new Date(session.end);
     // Do not create stale start toasts when catching up on missed sessions.

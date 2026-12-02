@@ -11,16 +11,25 @@ import { learningController } from '../controllers/learning.controller.js';
 
 export function learningRoutes(pool, auth, config, services = {}) {
   const router = studentRouter(auth, config, ['/learning-sets', '/learning-attempts', '/courses']);
-  const schemas = learningRequestSchemas();
+  const schemas = learningRequestSchemas(config);
   const controller = learningController(learningService(pool, config));
   const params = (key) => validate(idParams(key), 'params', 'ids');
   const mutate = [requireOrigin(config), requireCsrf];
   const limit = services.studentLimit || studentRateLimit();
+  router.get('/courses/:courseId/learning-policy', params('courseId'), controller.policy);
   router.get(
     '/courses/:courseId/learning-sets',
     params('courseId'),
     validate(pageInput, 'query', 'filters'),
     controller.list,
+  );
+  router.post(
+    '/courses/:courseId/learning-outline',
+    ...mutate,
+    limit,
+    params('courseId'),
+    validate(schemas.outlineInput),
+    controller.outline,
   );
   router.post(
     '/courses/:courseId/learning-sets',

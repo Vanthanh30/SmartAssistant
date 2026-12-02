@@ -15,6 +15,7 @@ import {
 } from '../../integrations/cloudinary.js';
 import { assertActiveActor } from '../auth/service.js';
 import { withOwnerLock } from '../studyCalendar/locks.js';
+import { log } from '../../config/logger.js';
 export function documentService(
   pool,
   config,
@@ -24,6 +25,7 @@ export function documentService(
     download = cloudBuffer,
     upload = uploadCloudBuffer,
     destroy = destroyCloudAsset,
+    authorizeProcessing = assertActiveActor,
   } = {},
 ) {
   const files = artifactStore(config),
@@ -31,6 +33,10 @@ export function documentService(
 
   async function bytes(d, signal) {
     const meta = json(d.cau_hinh_xu_ly);
+    if (meta.pendingKey) {
+      try { return await readPendingPdf(config, meta.pendingKey); }
+      catch (error) { if (error.code !== 'ENOENT' || !d.dinh_danh_dam_may) throw error; }
+    }
     return d.dinh_danh_dam_may
       ? download(
           config,
@@ -52,7 +58,7 @@ export function documentService(
       acquired = false;
     try {
       const d = await studyAssistantRepository(db).document(owner, id);
-      name = `erd16-pdf-course-${d.ma_mon_hoc}`;
+      name = `sa-pdf-course-${d.ma_mon_hoc}`;
       acquired = Number((await documentRepository.acquireCourseLock(db, [name]))[0][0].n) === 1;
       if (!acquired) throw new AppError(409, 'PDF_BUSY', 'Môn học đang xử lý tài liệu.');
       return await work(db, d);
@@ -80,13 +86,8 @@ export function documentService(
       throw new AppError(502, 'INDEX_MAPPING_INVALID', 'Chỉ mục thiếu ánh xạ đoạn.');
     await db.beginTransaction();
     try {
-      for (const p of built.positions)
-        await documentRepository.updateIndexPositions(db, [
-          built.manifestKey,
-          p.position,
-          p.chunkId,
-          course,
-        ]);
+      for (let offset = 0; offset < built.positions.length; offset += 100)
+        await documentRepository.updateIndexPositionsBatch(db, course, built.manifestKey, built.positions.slice(offset, offset + 100));
       await db.commit();
     } catch (e) {
       await db.rollback();
@@ -190,6 +191,7 @@ export function documentService(
             sha256,
             sizeBytes: file.buffer.length,
             resourceType: 'raw',
+            queue: { enabled: true, attempts: 0, queuedAt: new Date().toISOString() },
           };
           const [r] = await documentRepository.insertDocument(db, [
             course,
@@ -214,7 +216,7 @@ export function documentService(
     async restoreIndex(actor, course) {
       await repo.course(actor.user.id, course);
       const db = await pool.getConnection(),
-        name = 'erd16-pdf-course-' + course;
+        name = 'sa-pdf-course-' + course;
       let locked = false;
       try {
         locked = Number((await documentRepository.acquireUploadLock(db, [name]))[0][0].n) === 1;
@@ -235,24 +237,51 @@ export function documentService(
       }
     },
     async content(owner, id) {
-      const d = await repo.document(owner, id, true),
-        buffer = await bytes(d, AbortSignal.timeout(config.PDF_PROCESS_TIMEOUT_MS));
+      const d = await repo.document(owner, id);
+      if (['đang xóa', 'đã xóa'].includes(d.trang_thai))
+        throw new AppError(409, 'DOCUMENT_DELETING', 'Tài liệu đang được xóa.');
+      const buffer = await bytes(d, AbortSignal.timeout(config.PDF_PROCESS_TIMEOUT_MS));
       return { buffer, size: buffer.length, name: d.ten_tai_lieu };
     },
-    async process(actor, id) {
+    async enqueue(actor, id) {
+      await atomic(pool, async (db) => {
+        await assertActiveActor(db, config, actor, 'student');
+        const [[d]] = await documentRepository.documentForQueue(db, actor.user.id, id);
+        if (!d) throw new AppError(404, 'NOT_FOUND', 'Không tìm thấy tài liệu.');
+        if (['sẵn sàng', 'đang xử lý'].includes(d.trang_thai)) return;
+        if (d.trang_thai === 'đang xóa') throw new AppError(409, 'DOCUMENT_DELETING', 'Tài liệu đang được xóa.');
+        const meta = json(d.cau_hinh_xu_ly) || {};
+        meta.queue = { enabled: true, attempts: 0, queuedAt: new Date().toISOString() };
+        meta.lastError = null;
+        await documentRepository.enqueue(db, id, meta);
+      });
+      return this.get(actor.user.id, id);
+    },
+    async process(actor, id, { queuedOnly = false } = {}) {
       return locked(actor.user.id, id, async (db, d) => {
         if (d.trang_thai === 'sẵn sàng') return dto(d);
         if (d.trang_thai === 'đang xóa')
           throw new AppError(409, 'DOCUMENT_DELETING', 'Tài liệu đang xóa.');
+        if (queuedOnly && (d.trang_thai !== 'đã tải lên' || !json(d.cau_hinh_xu_ly)?.queue?.enabled)) return dto(d);
         const signal = AbortSignal.timeout(config.PDF_PROCESS_TIMEOUT_MS),
           meta = json(d.cau_hinh_xu_ly);
         let thread;
+        const startedAt = Date.now();
+        let previousStage, stageStartedAt = startedAt;
+        meta.processingTimings = {};
+        const finishStage = () => {
+          if (previousStage) meta.processingTimings[previousStage] = Date.now() - stageStartedAt;
+        };
         const stage = async (name) => {
-          meta.processing = { stage: name };
+          finishStage();
+          previousStage = name;
+          stageStartedAt = Date.now();
+          meta.processing = { stage: name, startedAt: new Date(startedAt).toISOString() };
           await documentRepository.saveProcessingConfig(db, [JSON.stringify(meta), id]);
         };
         try {
-          await assertActiveActor(db, config, actor, 'student');
+          await authorizeProcessing(db, config, actor, 'student');
+          if (meta.queue?.enabled) meta.queue.attempts = (meta.queue.attempts || 0) + 1;
           await documentRepository.markProcessing(db, [id]);
           await stage('trích xuất');
           const buffer = await bytes(d, signal);
@@ -280,6 +309,7 @@ export function documentService(
           }
           signal.throwIfAborted();
           if (!d.dinh_danh_dam_may) {
+            await stage('lưu tài liệu');
             const publicId = cloudPublicId(config, meta.pendingKey, 'pdfs');
             await upload(
               config,
@@ -310,7 +340,8 @@ export function documentService(
           const assigned = [];
           await db.beginTransaction();
           try {
-            await assertActiveActor(db, config, actor, 'student');
+            await authorizeProcessing(db, config, actor, 'student');
+            const chunkRows = [];
             for (const ch of prepared.chunks) {
               if (ch.windows.length !== 1)
                 throw new AppError(
@@ -339,7 +370,7 @@ export function documentService(
               const hash = createHash('sha256')
                 .update(ch.content.normalize('NFC').replace(/\s+/g, ' ').trim())
                 .digest('hex');
-              await documentRepository.upsertChunk(db, [
+              chunkRows.push([
                 id,
                 ch.order,
                 ch.content,
@@ -348,8 +379,17 @@ export function documentService(
                 ch.pageTo,
                 JSON.stringify(position),
               ]);
-              const [[row]] = await documentRepository.findChunkByOrder(db, [id, ch.order]);
-              assigned.push({ ...ch, id: String(row.ma_doan_tai_lieu), hash });
+              assigned.push({ ...ch, hash });
+            }
+            if (!assigned.length) throw new AppError(422, 'PDF_NO_TEXT', 'PDF không có nội dung đọc được.');
+            for (let offset = 0; offset < chunkRows.length; offset += 50)
+              await documentRepository.upsertChunks(db, chunkRows.slice(offset, offset + 50));
+            const [storedChunks] = await documentRepository.documentChunks(db, id);
+            const byOrder = new Map(storedChunks.map(row => [Number(row.thu_tu_doan), row]));
+            for (const ch of assigned) {
+              const row = byOrder.get(Number(ch.order));
+              ch.id = String(row.ma_doan_tai_lieu);
+              ch.vectorId = row.ma_vec_to;
             }
             const orders = assigned.map((ch) => ch.order),
               [obsolete] = await documentRepository.obsoleteVectors(db, [id, ...orders], orders);
@@ -390,17 +430,16 @@ export function documentService(
           await db.beginTransaction();
           try {
             for (const [position, ch] of assigned.entries()) {
-              const [[old]] = await documentRepository.chunkVector(db, [ch.id]);
               const identity = createHash('sha256')
                 .update(JSON.stringify([ch.hash, prepared.contract]))
                 .digest('hex');
-              if (old.ma_vec_to)
+              if (ch.vectorId)
                 await documentRepository.updateVector(db, [
                   identity,
                   prepared.contract.model,
                   embedded.vectorKey,
                   position,
-                  old.ma_vec_to,
+                  ch.vectorId,
                 ]);
               else {
                 const [r] = await documentRepository.insertVector(db, [
@@ -419,22 +458,28 @@ export function documentService(
           }
           await rebuild(db, d.ma_nguoi_dung, d.ma_mon_hoc, id);
           signal.throwIfAborted();
+          finishStage();
+          meta.processingTimings.total = Date.now() - startedAt;
           meta.processing = null;
           await db.beginTransaction();
-          await assertActiveActor(db, config, actor, 'student');
+          await authorizeProcessing(db, config, actor, 'student');
           await documentRepository.markReady(db, [
             meta.extraction.pages.length,
             JSON.stringify(meta),
             id,
           ]);
           await db.commit();
+          log('documents', 'processed', { documentId: String(id), timingsMs: meta.processingTimings });
           await removePendingPdf(config, meta.pendingKey).catch(() => {});
           return this.get(actor.user.id, id);
         } catch (e) {
           await db.rollback();
+          finishStage();
+          meta.processingTimings.total = Date.now() - startedAt;
           meta.processing = null;
           meta.lastError = e.code || 'PDF_PROCESS_FAILED';
           await documentRepository.markFailed(db, [JSON.stringify(meta), id]);
+          log('documents', 'processing-failed', { documentId: String(id), code: meta.lastError, timingsMs: meta.processingTimings });
           throw e instanceof AppError
             ? e
             : new AppError(

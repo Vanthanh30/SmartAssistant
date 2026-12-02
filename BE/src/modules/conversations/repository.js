@@ -163,11 +163,11 @@ export const conversationRepository = {
 
   recentAnswers(db, parameters) {
     return db.query(
-      `SELECT cau_hoi, cau_hoi_truy_hoi, noi_dung_tra_loi 
+      `SELECT ma_luot_hoi_dap, cau_hoi, cau_hoi_truy_hoi, noi_dung_tra_loi
        FROM luot_hoi_dap 
        WHERE ma_hoi_thoai = ? 
          AND ma_luot_hoi_dap < ? 
-         AND trang_thai = 'đã trả lời' 
+         AND trang_thai IN ('đã trả lời', 'không đủ ngữ cảnh')
        ORDER BY ma_luot_hoi_dap DESC 
        LIMIT 8`,
       parameters,
@@ -227,5 +227,12 @@ export const conversationRepository = {
 
   deleteConversation(db, parameters) {
     return tables.conversations.deleteById(db, parameters[0]);
+  },
+
+  renameConversation(db, parameters) {
+    return db.execute(
+      'UPDATE hoi_thoai SET tieu_de = ?, ngay_cap_nhat = UTC_TIMESTAMP() WHERE ma_hoi_thoai = ?',
+      parameters,
+    );
   },
 };

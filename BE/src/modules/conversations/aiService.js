@@ -7,6 +7,8 @@ import { definitionRecovery } from './sourceSelection.js';
 import { verificationPassages } from './verificationPassages.js';
 import { isStudyGuidance, studyGuidance } from './studyGuidance.js';
 import { countAnswer } from './countAnswer.js';
+import { solveExercise } from './exerciseAnswer.js';
+import { createQuestionUnderstanding } from './semanticFollowup.js';
 import { answerCoverage, missingCoverageText } from './answerCoverage.js';
 import {
   resolveFollowup,
@@ -14,13 +16,14 @@ import {
   isDocumentSummary,
   isCasualQuestion,
   isExampleRequest,
+  isExerciseRequest,
 } from './questionUnderstanding.js';
 import { summarizeDocument } from './summaryService.js';
 import { sourceLayoutPolicy } from '../../rag/sourceLimitations.js';
 import { log } from '../../config/logger.js';
-import { normalizeCountQuestion } from './queryTerms.js';
 import { createHash } from 'node:crypto';
 import { qaLatencyConfig } from './latencyConfig.js';
+import { sharedCitationEvidence } from './citationEvidence.js';
 const compact = (value) => cleanDocumentText(value).normalize('NFC').replace(/\s/gu, '');
 export const hasQuote = (source, quote) =>
   typeof quote === 'string' &&
@@ -127,58 +130,45 @@ export function groundedAi(
   } = {},
 ) {
   const verifiedAnswers = new Map();
+  const pendingAnswers = new Map();
+  const understand = createQuestionUnderstanding((name, schema, instructions, input) =>
+    structured(qaLatencyConfig(config), name, schema, instructions, input, call));
   const ai = {
+    understand,
     async rewrite(question, history) {
-      const cleaned = normalizeCountQuestion(question);
-      if (isDocumentSummary(cleaned) || isCasualQuestion(cleaned)) return cleaned;
-      if (!history.length) return cleaned;
-      const hasPronoun =
-        /(?:^|\s)(?:nó|đó|này|cái đó|cái này|thì này|thì trên|phần này|mục này|công thức trên|ở trên)(?=\s|[?.!,]|$)/iu.test(
-          cleaned,
-        );
-      const isShortContinuation =
-        cleaned.split(/\s+/u).length <= 5 &&
-        /^(?:còn|thế còn|vậy còn|vậy|cho|lấy|nêu|đưa|ví dụ|giải thích|nói rõ|làm rõ|cách dùng|công thức|dấu hiệu|định nghĩa|khái niệm|ưu điểm|nhược điểm|tại sao|vì sao|như thế nào)/iu.test(
-          cleaned,
-        );
-      if (!hasPronoun && !isShortContinuation) return cleaned;
-      // Fast local follow-up resolution (<1ms): attach the most recent substantive user topic without an extra LLM network round-trip.
-      const prevUserTopic = [...history]
-        .reverse()
-        .find(
-          (h) =>
-            h.role === 'user' &&
-            typeof h.content === 'string' &&
-            h.content.trim().length >= 4 &&
-            !isCasualQuestion(h.content) &&
-            !isExampleRequest(h.content),
-        )?.content;
-      if (prevUserTopic) {
-        return `${cleaned} (${prevUserTopic.trim().slice(0, 120)})`;
-      }
-      return cleaned;
+      return (await understand(question, history)).query;
     },
     async answer(question, sources, history, options = {}) {
       const mode = options.answerMode || 'auto';
+      const intent = options.understanding?.intent || options.followupIntent;
+      const answerQuestion = options.originalQuestion || question;
       const allowGeneral = mode === 'auto' || mode === 'general';
       const fallbackGeneral = (casual = false) =>
-        provider.generalAnswer(question, {
+        provider.generalAnswer(answerQuestion, {
           courseName: options.courseName,
           history,
           casual,
+          exampleMode: options.understanding?.exampleMode,
         });
-      if (mode === 'general' || (allowGeneral && isCasualQuestion(question))) {
-        return fallbackGeneral(isCasualQuestion(question));
+      if (mode === 'general' || (allowGeneral && (intent ? intent === 'casual' : isCasualQuestion(question)))) {
+        return fallbackGeneral(intent ? intent === 'casual' : isCasualQuestion(question));
       }
-      if (resolveFollowup(question, history).needsClarification) return clarificationAnswer();
+      if (options.understanding?.needsClarification) return clarificationAnswer(options.understanding.clarification);
+      if (!intent && !options.exerciseContext && resolveFollowup(question, history).needsClarification) return clarificationAnswer();
       if (!sources.length) {
         return allowGeneral ? fallbackGeneral(false) : outsideDocument();
       }
-      if (isStudyGuidance(question))
-        return studyGuidance(question, sources, (name, schema, instructions, input) =>
+      if (intent ? intent === 'solve' : isExerciseRequest(question)) {
+        const reference = resolveFollowup(question, history);
+        return solveExercise(answerQuestion, options.exerciseContext || reference.exerciseContext || answerQuestion, sources,
+          (name, schema, instructions, input) => structured(qaLatencyConfig(config), name, schema, instructions, input, call, options.signal),
+          { exerciseIndex: options.understanding?.exerciseIndex || 0 });
+      }
+      if (intent ? intent === 'study_plan' : isStudyGuidance(question))
+        return studyGuidance(answerQuestion, sources, (name, schema, instructions, input) =>
           structured(qaLatencyConfig(config), name, schema, instructions, input, call, options.signal),
         );
-      if (isDocumentSummary(question)) {
+      if (intent ? intent === 'summary' : isDocumentSummary(question)) {
         // For extraction/synthesis, leave the output budget to the actual JSON answer.
         // Respect any explicit thinking configuration; do not affect normal Q&A.
         const legacySummaryCall =
@@ -265,6 +255,7 @@ export function groundedAi(
       // Keep the simple fast path. Multiple PDFs go through generation/verification
       // so differing statements are not silently replaced by the first extract.
       if (
+        !['example', 'explain', 'continue'].includes(intent) &&
         !coverage.supported.some((item) => item.semanticOnly) &&
         new Set(relevant.map((s) => s.documentId)).size === 1 &&
         (relevant.length === 1 ||
@@ -336,7 +327,7 @@ export function groundedAi(
       for (let attempt = 0; attempt < 2; attempt++) {
         let retainedSources = relevant;
         const result = await provider.answer(
-          question,
+          answerQuestion,
           relevant,
           history,
           async (retained) => {
@@ -352,6 +343,7 @@ export function groundedAi(
               repairSynthesis,
             }
             : undefined,
+          { exampleMode: options.understanding?.exampleMode },
         );
         if (result.status !== 'answered') {
           const recovered = await recoverDefinition(relevant);
@@ -398,22 +390,13 @@ export function groundedAi(
         const directEvidence = (result.quotes || []).filter((e) =>
           result.sources.some((s) => s.chunkId === e.chunkId && hasQuote(s, e.quote)),
         );
-        const fallbackEvidence = result.sources
-          .filter((s) => !directEvidence.some((e) => e.chunkId === s.chunkId))
-          .map((s) => {
-            const firstPassage =
-              verificationPassages([s]).sources[0]?.passages?.[0]?.text ||
-              cleanDocumentText(s.content || '').split(/\n+/).find((line) => line.trim().length >= 8) ||
-              (s.content || '').trim().slice(0, 200);
-            return firstPassage ? { chunkId: s.chunkId, quote: firstPassage } : null;
-          })
-          .filter(Boolean);
-        const combinedEvidence = [...directEvidence, ...fallbackEvidence];
-        if (combinedEvidence.length > 0) {
+        // Chunk boundaries can cross pages and chapters. Its first passage is
+        // not evidence for this answer; resolve supporting passage IDs below.
+        if (result.sources.every(s => directEvidence.some(e => e.chunkId === s.chunkId))) {
           return partial({
             ...result,
             verification: 'đạt',
-            evidence: combinedEvidence,
+            evidence: directEvidence,
           });
         }
         const indexed = verificationPassages(retainedSources);
@@ -453,6 +436,9 @@ export function groundedAi(
             '- supported=true khi các khẳng định lý thuyết/công thức trong câu trả lời khớp với SOURCES (chấp nhận cách gọi đồng nghĩa hoặc thuật ngữ song ngữ Anh - Việt tương đương trong tiêu đề/nội dung nguồn, ví dụ "THÌ TƯƠNG LAI - SIMPLE FUTURE" tương đương "thì tương lai đơn").',
             '- Nếu người dùng yêu cầu lấy ví dụ hoặc minh họa (isExampleRequest=true), cho phép câu trả lời có thêm phần ví dụ minh họa do AI tự đặt dựa trên đúng công thức/lý thuyết của nguồn; khi đó chỉ cần phần lý thuyết/công thức khớp với nguồn thì vẫn đặt supported=true và trích passageIds của đoạn lý thuyết đó.',
             '- Chọn passageIds chính xác từ passages của từng chunkId trong citedChunkIds và các nguồn liên quan. missingInformation liệt kê ngắn gọn ý quan trọng còn sót trong nguồn (hoặc mảng rỗng nếu đã đủ).',
+            '- citedChunkIds là các nguồn ứng viên do bước viết câu trả lời đề xuất. evidence chỉ giữ nguồn thực sự hỗ trợ; có thể bỏ nguồn ứng viên dư thừa nếu các nguồn còn lại đã chứng minh toàn bộ câu trả lời. supported vẫn phải kiểm tra mọi khẳng định trong câu trả lời.',
+            '- Chỉ chọn đoạn thực sự hỗ trợ câu trả lời và đúng chương/chủ đề đang hỏi. Một chunk có thể chứa cuối chương trước và đầu chương sau ở các trang khác nhau; không chọn câu đầu chunk hay đoạn lân cận không liên quan làm bằng chứng.',
+            '- Với nhiều tài liệu: ý trùng chỉ cần trình bày một lần. Nếu các nguồn khác nhau về số liệu, dấu, đơn vị hoặc điều kiện của nội dung đang hỏi, không chấp nhận câu trả lời âm thầm gộp chúng thành một kết luận; cần ghi rõ khác biệt theo nguồn. Không yêu cầu thêm khác biệt không liên quan câu hỏi.',
             sourceLayoutPolicy,
             requiredParts.length
               ? 'coveredPartIds chỉ chứa ID những ý trong requestedParts thực sự được trả lời đủ.'
@@ -462,7 +448,7 @@ export function groundedAi(
             .join('\n'),
           {
             question,
-            isExampleRequest: isExampleRequest(question),
+            isExampleRequest: intent ? intent === 'example' : isExampleRequest(question),
             answer: result.answer,
             citedChunkIds: result.sources.map((s) => s.chunkId),
             candidateQuotes,
@@ -499,7 +485,10 @@ export function groundedAi(
           value.evidence.every((e) =>
             retainedSources.some((s) => s.chunkId === e.chunkId && hasQuote(s, e.quote)),
           ) &&
-          result.sources.every((s) => value.evidence.some((e) => e.chunkId === s.chunkId));
+          // The independent verifier checks the complete answer. An extra
+          // generation citation must not discard a fully supported answer;
+          // persist only its exact verified evidence below.
+          result.sources.some((s) => value.evidence.some((e) => e.chunkId === s.chunkId));
         if (!valid) {
           const recovered = await recoverDefinition(retainedSources);
           if (recovered) {
@@ -577,7 +566,7 @@ export function groundedAi(
   ai.answer = async (question, sources, history, options = {}) => {
     // The service still authorizes and retrieves fresh sources before entering here.
     // Include complete source snapshots and history: never reuse by question alone.
-    if (isDocumentSummary(question)) return answer(question, sources, history, options);
+    if (options.understanding?.intent === 'summary' || (!options.understanding && isDocumentSummary(question))) return answer(question, sources, history, options);
     const snapshot = JSON.stringify([question, sources, history, options]);
     const key = createHash('sha256').update(snapshot).digest('hex');
     const cached = verifiedAnswers.get(key);
@@ -586,18 +575,29 @@ export function groundedAi(
       return structuredClone(cached.value);
     }
     if (cached) verifiedAnswers.delete(key);
-    const started = performance.now();
-    const result = await answer(question, sources, history, options);
-    log('qa', 'answer-finished', {
-      elapsedMs: Math.round(performance.now() - started),
-      status: result.status,
-      sourceCount: result.sources?.length || 0,
-    });
-    if (result.status === 'answered' && result.verification === 'đạt' && snapshot.length < 100000) {
-      if (verifiedAnswers.size >= 32) verifiedAnswers.delete(verifiedAnswers.keys().next().value);
-      verifiedAnswers.set(key, { at: Date.now(), value: structuredClone(result) });
-    }
-    return result;
+    // Coalesce only identical, freshly authorized snapshots. A caller with its
+    // own abort signal must never cancel another request's work.
+    if (!options.signal && pendingAnswers.has(key))
+      return structuredClone(await pendingAnswers.get(key));
+    const generate = async () => {
+      const started = performance.now();
+      const result = sharedCitationEvidence(await answer(question, sources, history, options), sources);
+      log('qa', 'answer-finished', {
+        elapsedMs: Math.round(performance.now() - started),
+        status: result.status,
+        sourceCount: result.sources?.length || 0,
+      });
+      if (result.status === 'answered' && result.verification === 'đạt' && snapshot.length < 100000) {
+        if (verifiedAnswers.size >= 32) verifiedAnswers.delete(verifiedAnswers.keys().next().value);
+        verifiedAnswers.set(key, { at: Date.now(), value: structuredClone(result) });
+      }
+      return result;
+    };
+    const promise = generate();
+    const tracked = !options.signal && pendingAnswers.size < 32 && snapshot.length < 100000;
+    if (tracked) pendingAnswers.set(key, promise);
+    try { return structuredClone(await promise); }
+    finally { if (tracked) pendingAnswers.delete(key); }
   };
   return ai;
 }

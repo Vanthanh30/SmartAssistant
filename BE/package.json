@@ -27,6 +27,9 @@
     "format": "node scripts/format-foundation.js --write",
     "format:check": "node scripts/format-foundation.js --check",
     "test:modules": "node --test tests/modules/*.test.js",
+    "test:documents": "node --test tests/documents-processing.test.js",
+    "test:exercises": "node --test tests/exercise-followup.test.js tests/semantic-followup.test.js",
+    "test:sources": "node --test tests/source-grouping.test.js tests/citation-pages.test.js tests/source-formula.test.js tests/formula-presentation.test.js",
     "test:regression": "node --test tests/modules/coverage.test.js tests/modules/service-grounding.test.js tests/contracts/*.test.js",
     "evaluate:grounding": "node scripts/evaluate-grounding.js",
     "smoke:readonly": "node scripts/smoke-readonly.js"

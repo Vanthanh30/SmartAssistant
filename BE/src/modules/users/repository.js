@@ -43,6 +43,17 @@ export function createUserRepository(pool) {
       return this.get(id);
     },
 
+    async getCredentials(id) {
+      const [rows] = await tables.users.findById(pool, id, {
+        columns: ['ma_nguoi_dung', 'mat_khau', 'trang_thai'],
+      });
+      return rows[0] || null;
+    },
+
+    async updatePassword(id, passwordHash) {
+      await tables.users.updateById(pool, id, { mat_khau: passwordHash });
+    },
+
     async replaceAvatar(id, key) {
       const db = await pool.getConnection();
       try {

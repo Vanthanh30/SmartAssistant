@@ -20,7 +20,7 @@ export function AdminDashboard(){
  const data=query.data;
  return <section className="admin-dashboard">
     <SectionHeading icon={LayoutDashboard} eyebrow="QUẢN TRỊ HỆ THỐNG" title="Tổng quan"/>
-    <p className="hint">Thẻ tổng là dữ liệu hiện tại. Bộ lọc chỉ áp dụng cho lượt hỏi đáp, chỉ số phản hồi và biểu đồ hoạt động. Ngày theo Asia/Ho_Chi_Minh; lượt hỏi chỉ tính hội thoại còn lưu. Khoảng tùy chọn tối đa 93 ngày.</p>
+    <p className="hint">Thẻ tổng là dữ liệu hiện tại. Bộ lọc chỉ áp dụng cho lượt hỏi đáp, chỉ số phản hồi và biểu đồ hoạt động (tính theo múi giờ Việt Nam, tối đa 93 ngày).</p>
     <div className="dashboard-toolbar">
     <form onSubmit={apply}>
     <label>Khoảng thống kê<select value={filter} onChange={e=>{setFilter(e.target.value);if(e.target.value!=='custom'){setRange({days:e.target.value});setError('');}}}>

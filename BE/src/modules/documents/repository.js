@@ -2,6 +2,44 @@ import { tables } from '../../shared/baseRepository.js';
 
 // MySQL result tuples and parameter values are preserved at the persistence boundary.
 export const documentRepository = {
+  queuedDocuments(db) {
+    return db.execute(`SELECT d.ma_tai_lieu, m.ma_nguoi_dung
+      FROM tai_lieu d JOIN mon_hoc m USING(ma_mon_hoc)
+      JOIN nguoi_dung u ON u.ma_nguoi_dung = m.ma_nguoi_dung
+      WHERE d.ngay_xoa IS NULL AND d.trang_thai = 'đã tải lên'
+        AND JSON_EXTRACT(d.cau_hinh_xu_ly, '$.queue.enabled') = true
+        AND u.trang_thai = 'hoạt động' AND u.vai_tro = 'học sinh'
+      ORDER BY d.ma_tai_lieu LIMIT 20`);
+  },
+
+  documentForQueue(db, owner, id) {
+    return db.execute(`SELECT d.* FROM tai_lieu d JOIN mon_hoc m USING(ma_mon_hoc)
+      WHERE d.ma_tai_lieu = ? AND m.ma_nguoi_dung = ? AND d.ngay_xoa IS NULL FOR UPDATE`, [id, owner]);
+  },
+
+  enqueue(db, id, meta) {
+    return db.execute("UPDATE tai_lieu SET trang_thai = 'đã tải lên', cau_hinh_xu_ly = ? WHERE ma_tai_lieu = ?", [JSON.stringify(meta), id]);
+  },
+
+  upsertChunks(db, rows) {
+    return db.query(`INSERT INTO doan_tai_lieu
+      (ma_tai_lieu, thu_tu_doan, noi_dung, ma_bam_doan, trang_bat_dau, trang_ket_thuc, vi_tri_tren_trang)
+      VALUES ? ON DUPLICATE KEY UPDATE noi_dung = VALUES(noi_dung), ma_bam_doan = VALUES(ma_bam_doan),
+      trang_bat_dau = VALUES(trang_bat_dau), trang_ket_thuc = VALUES(trang_ket_thuc), vi_tri_tren_trang = VALUES(vi_tri_tren_trang)`, [rows]);
+  },
+
+  documentChunks(db, id) {
+    return db.execute('SELECT ma_doan_tai_lieu, thu_tu_doan, ma_vec_to FROM doan_tai_lieu WHERE ma_tai_lieu = ?', [id]);
+  },
+
+  updateIndexPositionsBatch(db, course, manifestKey, positions) {
+    const cases = positions.map(() => 'WHEN ? THEN ?').join(' ');
+    return db.execute(`UPDATE bieu_dien_noi_dung b JOIN doan_tai_lieu ch ON ch.ma_vec_to = b.ma_bieu_dien
+      JOIN tai_lieu d USING(ma_tai_lieu) SET b.dinh_danh_chi_muc = ?,
+      b.ma_trong_chi_muc = CASE ch.ma_doan_tai_lieu ${cases} END
+      WHERE d.ma_mon_hoc = ? AND ch.ma_doan_tai_lieu IN (${positions.map(() => '?').join(',')})`,
+    [manifestKey, ...positions.flatMap(p => [p.chunkId, p.position]), course, ...positions.map(p => p.chunkId)]);
+  },
   acquireCourseLock(db, parameters) {
     return db.execute('SELECT GET_LOCK(?,0) AS n', parameters);
   },

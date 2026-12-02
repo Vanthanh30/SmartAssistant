@@ -1,5 +1,6 @@
 import { cloudBuffer, uploadCloudBuffer, cloudPublicId, cloudEnabled, destroyCloudAsset } from '../../integrations/cloudinary.js';
 import sharp from 'sharp';
+import bcrypt from 'bcrypt';
 import { createHash, randomUUID } from 'node:crypto';
 import { extname } from 'node:path';
 import { AppError } from '../../shared/AppError.js';
@@ -18,6 +19,18 @@ export function userService(repository, config) {
       };
     },
     async update(id, input) { return userDto(await repository.updateName(id, input.fullName)); },
+    async changePassword(id, input) {
+      const creds = await repository.getCredentials(id);
+      if (!creds) throw new AppError(404, 'NOT_FOUND');
+      const matched = await bcrypt.compare(input.currentPassword, creds.mat_khau);
+      if (!matched) throw new AppError(401, 'INVALID_CURRENT_PASSWORD');
+      if (input.currentPassword === input.newPassword) {
+        throw new AppError(422, 'SAME_PASSWORD');
+      }
+      const hashed = await bcrypt.hash(input.newPassword, config.BCRYPT_ROUNDS || 12);
+      await repository.updatePassword(id, hashed);
+      return { updated: true };
+    },
     async uploadAvatar(id, file) {
       if (!file) throw new AppError(422, 'AVATAR_REQUIRED');
       let output;
