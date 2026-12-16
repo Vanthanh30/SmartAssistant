@@ -7,13 +7,15 @@ import { calendarWrite, calendarKey, toSession } from "./api.js";
 import { initialPlan } from "./draft.js";
 import { localNow } from "./dates.js";
 import { ChatDraftPreview } from "./ChatDraftPreview.jsx";
-import { workload, selectedWindows, WEEKDAYS, WORKLOAD_LIMITS } from "./chatPlan.js";
+import { workload, selectedWindows, availableStudyDays, suggestedStudyDays, selectedStudyWeek, studyWeekLabel, WEEKDAYS, WORKLOAD_LIMITS } from "./chatPlan.js";
 import { SchedulingWindowForm } from "./SchedulingWindowForm.jsx";
+import { SchedulingWeekPicker } from "./SchedulingWeekPicker.jsx";
+import { AvailabilityAlternatives } from "./AvailabilityAlternatives.jsx";
 
 const prompts = {
   course: "Bạn muốn lên lịch cho môn nào?",
   work: "Chọn tài liệu cần học, nhập số buổi và thời lượng mỗi buổi bên dưới để tiếp tục.",
-  week: "Bạn muốn học tuần này hay tuần sau?",
+  week: "Bạn muốn bắt đầu học vào tuần nào?",
   free: "Chọn ngày rảnh và khung giờ học bên dưới.",
   busy: "Có giờ bận nào cần loại khỏi lịch học không? Chọn Không có hoặc Chọn giờ bận.",
   reminder:
@@ -27,7 +29,7 @@ function QuickReplies({ options, onChoose }) {
   ));
 }
 export function SchedulingChat({
-  courseId = null,
+  ma_mon_hoc = null,
   courses = [],
   auth,
   onClose,
@@ -36,24 +38,27 @@ export function SchedulingChat({
   const navigate = useNavigate(),
     client = useQueryClient(),
     lock = useRef(false),
+    freeEdited = useRef(false),
     bottom = useRef(null);
   const [attempt, setAttempt] = useState(null);
-  const [step, setStep] = useState(courseId ? "work" : "course"),
+  const [capacity, setCapacity] = useState(null);
+  const [step, setStep] = useState(ma_mon_hoc ? "work" : "course"),
     [stepHistory, setStepHistory] = useState([]),
     [error, setError] = useState(""),
     [pending, setPending] = useState(false),
     [proposal, setProposal] = useState(null);
   const [quickSessions, setQuickSessions] = useState(3);
   const [quickDuration, setQuickDuration] = useState(60);
-  const [freeWindow, setFreeWindow] = useState({ days: [1, 3, 5], start: "19:00", end: "21:00" });
-  const [busyWindow, setBusyWindow] = useState({ days: [1], start: "19:00", end: "20:00" });
+  const [weekDate, setWeekDate] = useState(() => localNow().toISODate());
+  const [freeWindow, setFreeWindow] = useState({ days: [], bat_dau_luc: "19:00", ket_thuc_luc: "21:00" });
+  const [busyWindow, setBusyWindow] = useState({ days: [1], bat_dau_luc: "19:00", ket_thuc_luc: "20:00" });
   const [showBusyWindow, setShowBusyWindow] = useState(false);
   const [plan, setPlan] = useState(() => ({
     ...initialPlan(),
     goals: [
       {
-        courseId,
-        goal: "Ôn tập",
+        ma_mon_hoc,
+        noi_dung_can_hoc: "Ôn tập",
         sessions: 3,
         duration: 60,
         priority: "normal",
@@ -64,12 +69,13 @@ export function SchedulingChat({
   }));
   const [messages, setMessages] = useState([
     { role: "user", text: "Lên lịch học" },
-    { role: "assistant", text: prompts[courseId ? "work" : "course"] },
+    { role: "assistant", text: prompts[ma_mon_hoc ? "work" : "course"] },
   ]);
   useEffect(() => {
     if (bottom.current) bottom.current.scrollTop = bottom.current.scrollHeight;
   }, [messages, pending]);
   function next(answer, key, patch = {}) {
+    setCapacity(null);
     setStepHistory((prev) => [
       ...prev,
       { step, plan: structuredClone(plan), messagesLen: messages.length },
@@ -88,6 +94,7 @@ export function SchedulingChat({
     const last = stepHistory[stepHistory.length - 1];
     setStepHistory((prev) => prev.slice(0, -1));
     setProposal(null);
+    setCapacity(null);
     setAttempt(null);
     setPlan(last.plan);
     setStep(last.step);
@@ -100,7 +107,7 @@ export function SchedulingChat({
       { constraints: payload.constraints, slots: payload.slots },
       auth.csrfToken,
     );
-    await client.invalidateQueries({ queryKey: calendarKey(auth.user.id) });
+    await client.invalidateQueries({ queryKey: calendarKey(auth.user.ma_nguoi_dung) });
     navigate(`/app/study-calendar?date=${payload.constraints.week}`);
     onClose(payload.constraints.week);
   }
@@ -111,7 +118,7 @@ export function SchedulingChat({
     onPendingChange(true);
     setError("");
     try {
-      const constraints = { ...plan, reminderMinutes: minutes };
+      const constraints = { ...plan, nhac_truoc_phut: minutes };
       const data = await calendarWrite("/lich-hoc/goi-y", constraints, auth.csrfToken);
       const slots = data.slots.map((s) => ({
         ...toSession(s),
@@ -177,7 +184,7 @@ export function SchedulingChat({
     event.preventDefault();
     if (pending) return;
     try {
-      if (auth.schemaVersion === 16 && !plan.goals[0].documentId)
+      if (auth.schemaVersion === 16 && !plan.goals[0].ma_tai_lieu)
         throw Error("Chọn tài liệu trước khi tiếp tục.");
       if (plan.goals[0].unitIds?.length === 0)
         throw Error("Chọn ít nhất một phần kiến thức muốn học.");
@@ -189,28 +196,84 @@ export function SchedulingChat({
       setError(e.message);
     }
   }
-  function chooseWeek(offset) {
-    next(offset ? "Tuần sau" : "Tuần này", "free", {
-      week: localNow().startOf("week").plus({ weeks: offset }).toISODate(),
-    });
+  function chooseWeek(date, label) {
+    if (pending) return;
+    try {
+      const now = localNow();
+      const selected = selectedStudyWeek(date, now);
+      if (!freeEdited.current) setFreeWindow(value => ({ ...value,
+        days: suggestedStudyDays(selected.week, plan.goals[0].sessions, value, plan.goals[0].duration, now) }));
+      setWeekDate(date);
+      next(`${label ? `${label}: ` : "Tuần đã chọn: "}${selected.label}`, "free", { week: selected.week });
+    } catch (e) {
+      setError(e.message);
+    }
   }
   function chooseWindow(value) {
     if (pending) return;
     try {
       const intervals = selectedWindows(value);
+      if (step === "free") {
+        const available = availableStudyDays(plan.week, value, plan.goals[0].duration).length;
+        if (available < plan.goals[0].sessions)
+          throw Error(`Bạn yêu cầu ${plan.goals[0].sessions} buổi nhưng khung giờ rảnh hiện chỉ đủ tối đa ${available} buổi (1 buổi/ngày). Hãy chọn thêm ngày, mở rộng khung giờ hoặc quay lại đổi tuần/số buổi.`);
+      }
       const days =
         intervals.length === WEEKDAYS.length
           ? "Cả tuần"
           : intervals
               .map((window) => WEEKDAYS.find((day) => day.value === window.day).name)
               .join(", ");
-      next(`${days}, ${value.start}–${value.end}`, step === "free" ? "busy" : "reminder", {
-        [step]: intervals,
-      });
+      const answer = `${days}, ${value.bat_dau_luc}–${value.ket_thuc_luc}`;
+      if (step === "busy") {
+        checkBusy(intervals, answer);
+      } else next(answer, "busy", { free: intervals });
     } catch (e) {
       setError(e.message);
     }
   }
+  async function checkBusy(busy, answer, patch = {}) {
+    if (lock.current) return;
+    lock.current = true;
+    setPending(true);
+    onPendingChange(true);
+    setError("");
+    setCapacity(null);
+    // Keep the submitted windows even when capacity is insufficient.
+    const constraints = { ...plan, ...patch, busy };
+    setPlan(constraints);
+    try {
+      const result = await calendarWrite(
+        "/lich-hoc/kiem-tra-khung-gio", constraints, auth.csrfToken,
+      );
+      if (result.errors.length) throw Error(result.errors[0].message);
+      if (result.summary.some((goal) => goal.missing > 0)) {
+        setCapacity(result);
+        return;
+      }
+      next(answer, "reminder", { ...patch, busy });
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      lock.current = false;
+      setPending(false);
+      onPendingChange(false);
+    }
+  }
+  function editConstraints(key, label) {
+    if (pending) return;
+    next(label, key);
+    if (key === "busy") setShowBusyWindow(true);
+  }
+  function acceptAlternative(option) {
+    setWeekDate(option.week);
+    checkBusy(plan.busy,
+      option.kind === "next-week"
+        ? `Đồng ý chuyển toàn bộ kế hoạch sang tuần ${studyWeekLabel(option.week)}`
+        : "Đồng ý bổ sung các buổi học được đề xuất trong cùng tuần",
+      { week: option.week, free: option.free });
+  }
+  const capacitySummary = capacity?.summary || [];
   const uncertain = !!attempt && !!error;
   return (
     <section className="scheduling-chat" aria-label="Trò chuyện lên lịch học">
@@ -235,6 +298,9 @@ export function SchedulingChat({
           </div>
         ))}
       </div>
+      {["free", "busy", "reminder", "preview"].includes(step) && (
+        <p className="hint">Tuần học: {studyWeekLabel(plan.week)}</p>
+      )}
       {auth.schemaVersion === 16 && step === "work" && (
         <PlanDocuments
           value={plan.goals[0]}
@@ -245,14 +311,14 @@ export function SchedulingChat({
         <div className="scheduling-options">
           {courses.map((c) => (
             <Button
-              key={c.id}
+              key={c.ma_mon_hoc}
               onClick={() =>
-                next(c.name, "work", {
-                  goals: [{ courseId: c.id, goal: plan.goals[0].goal, sessions: plan.goals[0].sessions, duration: plan.goals[0].duration, priority: plan.goals[0].priority }],
+                next(c.ten_mon_hoc, "work", {
+                  goals: [{ ma_mon_hoc: c.ma_mon_hoc, noi_dung_can_hoc: plan.goals[0].noi_dung_can_hoc, sessions: plan.goals[0].sessions, duration: plan.goals[0].duration, priority: plan.goals[0].priority }],
                 })
               }
             >
-              {c.name}
+              {c.ten_mon_hoc}
             </Button>
           ))}
           {!(auth.schemaVersion === 16) && (
@@ -304,26 +370,24 @@ export function SchedulingChat({
             </form>
           )}
           {step === "week" && (
-            <QuickReplies
-              options={[
-                { label: "Tuần này", value: 0 },
-                { label: "Tuần sau", value: 1 },
-              ]}
-              onChoose={chooseWeek}
-            />
+            <SchedulingWeekPicker date={weekDate}
+              onChange={(date) => { setWeekDate(date); setError(""); }} onChoose={chooseWeek} />
           )}
           {step === "free" && (
+            <>
+            <p className="hint">Bạn yêu cầu {plan.goals[0].sessions} buổi · {plan.goals[0].duration} phút/buổi, tối đa 1 buổi/ngày. Kiểm tra và điều chỉnh các ngày gợi ý theo thời gian rảnh của bạn.</p>
             <SchedulingWindowForm
               label="Ngày rảnh"
               action="Áp dụng khung giờ rảnh đã chọn →"
               value={freeWindow}
-              onChange={setFreeWindow}
+              onChange={(value) => { freeEdited.current = true; setFreeWindow(value); setError(""); }}
               onSubmit={() => chooseWindow(freeWindow)}
             />
+            </>
           )}
           {step === "busy" && (
             <>
-              <Button onClick={() => next("Không có giờ bận", "reminder", { busy: [] })}>
+              <Button onClick={() => checkBusy([], "Không có giờ bận")}>
                 Không có
               </Button>
               <Button
@@ -367,6 +431,25 @@ export function SchedulingChat({
             next("Đổi giờ rảnh", "free");
           }}
         />
+      )}
+      {capacity && !pending && (
+        <div className="scheduling-visual-box" role="alert">
+          <p>
+            Sau khi trừ giờ bận và các buổi học đã lưu, hiện chỉ xếp được{" "}
+            <strong>{capacitySummary.reduce((n, goal) => n + goal.scheduled, 0)}/{capacitySummary.reduce((n, goal) => n + goal.requested, 0)} buổi</strong>.
+            {capacitySummary.filter((goal) => goal.missing > 0).map((goal) => (
+              <span key={goal.ma_mon_hoc || "free"}> Còn thiếu {goal.missing} buổi × {plan.goals.find((item) => item.ma_mon_hoc === goal.ma_mon_hoc)?.duration} phút.</span>
+            ))}
+          </p>
+          <AvailabilityAlternatives alternatives={capacity.alternatives} onAccept={acceptAlternative} />
+          <p>Hãy điều chỉnh lựa chọn bên dưới. Hệ thống giữ nguyên tài liệu và số buổi đã yêu cầu, không tự xếp ngoài giờ rảnh.</p>
+          <div className="actions">
+            <Button onClick={() => editConstraints("free", "Sửa giờ rảnh")}>Sửa giờ rảnh</Button>
+            <Button onClick={() => editConstraints("busy", "Sửa giờ bận")}>Sửa giờ bận</Button>
+            <Button onClick={() => editConstraints("week", "Đổi tuần học")}>Đổi tuần học</Button>
+            <Button onClick={() => editConstraints("work", "Đổi số buổi / thời lượng")}>Đổi số buổi / thời lượng</Button>
+          </div>
+        </div>
       )}
       {error && (
         <p role="alert" className="field-error">

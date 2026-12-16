@@ -19,7 +19,7 @@ const steps = [
 export function LandingPage() {
   const { data: auth } = useAuth();
   if (auth?.user) {
-    return <Navigate to={auth.user.role === 'admin' ? '/admin/dashboard' : '/app/overview'} replace />;
+    return <Navigate to={auth.user.vai_tro === 'admin' ? '/admin/dashboard' : '/app/overview'} replace />;
   }
   return <div className="landing-page">
     <a className="skip-link" href="#landing-main">Đến nội dung chính</a>

@@ -15,11 +15,11 @@ const expired = () =>
 // This deployment requires one API instance or a shared private filesystem.
 
 export async function assertActiveActor(db, config, actor, role) {
-  const [r] = await authRepository.lockActor(db, [actor.user.id]);
-  const state = await security(config, actor.user.id);
+  const [r] = await authRepository.lockActor(db, [actor.user.ma_nguoi_dung]);
+  const state = await security(config, actor.user.ma_nguoi_dung);
   if (
     !r[0] ||
-    r[0].trang_thai !== 'hoạt động' ||
+    r[0].trang_thai !== 'HOAT_DONG' ||
     (role && r[0].vai_tro !== toDb(role)) ||
     actor.tokenExpiresAt <= Date.now() ||
     actor.tokenIssuedAt < state.notBefore ||
@@ -35,7 +35,9 @@ export function authService(pool, config) {
     audience = 'study-assistant-api:' + config.DB_NAME.toLowerCase();
   let dummy;
   const csrf = (id, nonce) =>
-    nonce + '.' + createHmac('sha256', key).update(`study-assistant:${id}:${nonce}`).digest('base64url');
+    nonce +
+    '.' +
+    createHmac('sha256', key).update(`study-assistant:${id}:${nonce}`).digest('base64url');
   const get = async (id) => (await authRepository.findUser(pool, [id]))[0][0];
   const sign = (id, nonce, type, exp, iat, authenticatedAt) =>
     new SignJWT({ nonce, tokenType: type, authenticatedAt })
@@ -88,10 +90,10 @@ export function authService(pool, config) {
   }
   return {
     async register(input) {
-      const hash = await bcrypt.hash(input.password, config.BCRYPT_ROUNDS);
+      const hash = await bcrypt.hash(input.mat_khau, config.BCRYPT_ROUNDS);
       let result;
       try {
-        [result] = await authRepository.insertUser(pool, [input.fullName, input.email, hash]);
+        [result] = await authRepository.insertUser(pool, [input.ho_ten, input.email, hash]);
       } catch (e) {
         if (e.code === 'ER_DUP_ENTRY')
           throw new AppError(409, 'EMAIL_EXISTS', 'Email đã được sử dụng.');
@@ -103,9 +105,9 @@ export function authService(pool, config) {
       const authenticatedAt = Date.now();
       const user = (await authRepository.findByEmail(pool, [input.email]))[0][0];
       dummy ??= bcrypt.hash(randomBytes(32).toString('hex'), config.BCRYPT_ROUNDS);
-      if (!(await bcrypt.compare(input.password, user?.mat_khau || (await dummy))) || !user)
+      if (!(await bcrypt.compare(input.mat_khau, user?.mat_khau || (await dummy))) || !user)
         throw new AppError(401, 'INVALID_CREDENTIALS', 'Email hoặc mật khẩu không đúng.');
-      if (user.trang_thai !== 'hoạt động')
+      if (user.trang_thai !== 'HOAT_DONG')
         throw new AppError(403, 'ACCOUNT_BLOCKED', 'Tài khoản đã bị khóa.');
       return issue(user, authenticatedAt);
     },
@@ -130,7 +132,7 @@ export function authService(pool, config) {
         }
       }
       const user = await get(p.sub);
-      if (user?.trang_thai !== 'hoạt động') throw expired();
+      if (user?.trang_thai !== 'HOAT_DONG') throw expired();
       return {
         schemaVersion: 16,
         user: dto(user),
@@ -145,10 +147,10 @@ export function authService(pool, config) {
     },
     async logout(_token, actor) {
       if (!actor) throw expired();
-      return withOwnerLock(pool, actor.user.id, async (db) => {
+      return withOwnerLock(pool, actor.user.ma_nguoi_dung, async (db) => {
         await db.beginTransaction();
         try {
-          await authRepository.lockUser(db, [actor.user.id]);
+          await authRepository.lockUser(db, [actor.user.ma_nguoi_dung]);
           await revokeSession(config, actor);
           await db.commit();
         } catch (e) {
@@ -158,7 +160,7 @@ export function authService(pool, config) {
       });
     },
     checkCsrf(actor, value) {
-      const a = Buffer.from(csrf(actor.user.id, actor.sessionNonce)),
+      const a = Buffer.from(csrf(actor.user.ma_nguoi_dung, actor.sessionNonce)),
         b = Buffer.from(value || '');
       return a.length === b.length && timingSafeEqual(a, b);
     },

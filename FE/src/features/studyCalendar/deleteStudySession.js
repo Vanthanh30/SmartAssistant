@@ -10,7 +10,7 @@ export async function deleteStudySession(id, version, write, read) {
       await read(`/lich-hoc/${id}`);
     } catch (check) {
       if (
-        check.status === 404 &&
+        check.trang_thai === 404 &&
         check.message !== "Không tìm thấy trang hoặc tài nguyên."
       )
         return { id, deleted: true };

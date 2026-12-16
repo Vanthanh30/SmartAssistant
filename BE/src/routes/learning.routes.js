@@ -16,51 +16,60 @@ export function learningRoutes(pool, auth, config, services = {}) {
   const params = (key) => validate(idParams(key), 'params', 'ids');
   const mutate = [requireOrigin(config), requireCsrf];
   const limit = services.studentLimit || studentRateLimit();
-  router.get('/courses/:courseId/learning-policy', params('courseId'), controller.policy);
+  router.get('/courses/:ma_mon_hoc/learning-policy', params('ma_mon_hoc'), controller.policy);
   router.get(
-    '/courses/:courseId/learning-sets',
-    params('courseId'),
+    '/courses/:ma_mon_hoc/learning-sets',
+    params('ma_mon_hoc'),
     validate(pageInput, 'query', 'filters'),
     controller.list,
   );
   router.post(
-    '/courses/:courseId/learning-outline',
+    '/courses/:ma_mon_hoc/learning-outline',
     ...mutate,
     limit,
-    params('courseId'),
+    params('ma_mon_hoc'),
     validate(schemas.outlineInput),
     controller.outline,
   );
   router.post(
-    '/courses/:courseId/learning-sets',
+    '/courses/:ma_mon_hoc/learning-sets',
     ...mutate,
     limit,
-    params('courseId'),
+    params('ma_mon_hoc'),
     validate(schemas.createInput),
     controller.create,
   );
-  router.get('/learning-sets/:setId', params('setId'), controller.get);
-  router.delete('/learning-sets/:setId', ...mutate, params('setId'), controller.remove);
-  router.get('/learning-sets/:setId/attempts', params('setId'), controller.attempts);
-  router.post(
-    '/learning-sets/:setId/attempts',
+  router.get('/learning-sets/:ma_bai_on_tap', params('ma_bai_on_tap'), controller.get);
+  router.delete(
+    '/learning-sets/:ma_bai_on_tap',
     ...mutate,
-    params('setId'),
+    params('ma_bai_on_tap'),
+    controller.remove,
+  );
+  router.get(
+    '/learning-sets/:ma_bai_on_tap/attempts',
+    params('ma_bai_on_tap'),
+    controller.attempts,
+  );
+  router.post(
+    '/learning-sets/:ma_bai_on_tap/attempts',
+    ...mutate,
+    params('ma_bai_on_tap'),
     validate(startInput),
     controller.start,
   );
-  router.get('/learning-attempts/:attemptId', params('attemptId'), controller.attempt);
+  router.get('/learning-attempts/:ma_lan_lam_bai', params('ma_lan_lam_bai'), controller.attempt);
   router.post(
-    '/learning-attempts/:attemptId/confirm-answer',
+    '/learning-attempts/:ma_lan_lam_bai/confirm-answer',
     ...mutate,
-    params('attemptId'),
+    params('ma_lan_lam_bai'),
     validate(schemas.confirmAnswer),
     controller.confirm,
   );
   router.post(
-    '/learning-attempts/:attemptId/submit',
+    '/learning-attempts/:ma_lan_lam_bai/submit',
     ...mutate,
-    params('attemptId'),
+    params('ma_lan_lam_bai'),
     validate(schemas.submitAnswers),
     controller.submit,
   );

@@ -21,14 +21,14 @@ class Page(Payload):
 
 
 class ChunkRequest(Payload):
-    documentId: str = Field(pattern=r'^[1-9][0-9]*$')
+    ma_tai_lieu: str = Field(pattern=r'^[1-9][0-9]*$')
     sha256: str = Field(pattern=r'^[a-f0-9]{64}$')
     pages: list[Page] = Field(min_length=1, max_length=10000)
 
 
 class Scope(Payload):
-    owner: str = Field(pattern=r'^[1-9][0-9]*$')
-    course: str = Field(pattern=r'^[1-9][0-9]*$')
+    ma_nguoi_dung: str = Field(pattern=r'^[1-9][0-9]*$')
+    ma_mon_hoc: str = Field(pattern=r'^[1-9][0-9]*$')
 
 
 class EmbeddingWindow(Payload):
@@ -39,12 +39,12 @@ class EmbeddingWindow(Payload):
 
 
 class EmbeddingChunk(Payload):
-    id: str = Field(pattern=r'^(?:[a-f0-9]{64}|[1-9][0-9]{0,19})$')
+    ma_doan_tai_lieu: str = Field(pattern=r'^(?:[a-f0-9]{64}|[1-9][0-9]{0,19})$')
     windows: list[EmbeddingWindow] = Field(min_length=1, max_length=1000)
 
 
 class EmbedRequest(Scope):
-    document: str = Field(pattern=r'^[1-9][0-9]*$')
+    ma_tai_lieu: str = Field(pattern=r'^[1-9][0-9]*$')
     chunks: list[EmbeddingChunk] = Field(min_length=1, max_length=50000)
 
 
@@ -61,7 +61,7 @@ class SearchRequest(Scope):
 
 
 class PurgeRequest(Scope):
-    document: str = Field(pattern=r'^[1-9][0-9]*$')
+    ma_tai_lieu: str = Field(pattern=r'^[1-9][0-9]*$')
     keepIndexKey: str | None = Field(default=None, max_length=200)
 
 
@@ -95,10 +95,10 @@ class PageOffset(Payload):
 
 
 class ParentChunk(EmbeddingChunk):
-    order: int
-    content: str
-    pageFrom: int
-    pageTo: int
+    thu_tu_doan: int
+    noi_dung: str
+    trang_bat_dau: int
+    trang_ket_thuc: int
     tokenCount: int
     start: int
     end: int
@@ -117,8 +117,8 @@ class EmbedResult(Payload):
 
 
 class IndexPosition(Payload):
-    chunkId: str
-    position: int = Field(ge=0)
+    ma_doan_tai_lieu: str
+    ma_trong_chi_muc: int = Field(ge=0)
 
 
 class BuildResult(ModelContract):
@@ -128,7 +128,7 @@ class BuildResult(ModelContract):
 
 
 class Candidate(Payload):
-    chunkId: str
+    ma_doan_tai_lieu: str
     score: float = Field(allow_inf_nan=False)
 
 
@@ -234,34 +234,34 @@ def create_app(config=None):
     def chunks(body: ChunkRequest):
         if sum(len(page.text) for page in body.pages) > 5000000:
             raise ValueError('TEXT_LIMIT')
-        return pipeline.chunks(body.documentId, body.sha256, [page.model_dump() for page in body.pages])
+        return pipeline.chunks(body.ma_tai_lieu, body.sha256, [page.model_dump() for page in body.pages])
 
     @app.post('/embed', response_model=EmbedResult)
     def embed(body: EmbedRequest):
-        return pipeline.embed(body.owner, body.course, body.document, [chunk.model_dump() for chunk in body.chunks])
+        return pipeline.embed(body.ma_nguoi_dung, body.ma_mon_hoc, body.ma_tai_lieu, [chunk.model_dump() for chunk in body.chunks])
 
     @app.post('/indexes/build', response_model=BuildResult)
     def build(body: BuildRequest):
-        return pipeline.build(body.owner, body.course, body.keys)
+        return pipeline.build(body.ma_nguoi_dung, body.ma_mon_hoc, body.keys)
 
     @app.post('/indexes/search', response_model=SearchResult)
     def search(body: SearchRequest):
-        result = pipeline.search_many(body.owner, body.course, body.key, [body.query], body.limit, body.allowedChunkIds)
+        result = pipeline.search_many(body.ma_nguoi_dung, body.ma_mon_hoc, body.key, [body.query], body.limit, body.allowedChunkIds)
         return {'version': result['version'], 'candidates': result['rankings'][0], 'timings': result['timings']}
 
     @app.post('/indexes/search-batch', response_model=SearchBatchResult)
     def search_batch(body: SearchBatchRequest):
         if any(not query.strip() or len(query) > 10000 for query in body.queries):
             raise ValueError('INVALID_QUERY_BATCH')
-        return pipeline.search_many(body.owner, body.course, body.key, body.queries, body.limit, body.allowedChunkIds)
+        return pipeline.search_many(body.ma_nguoi_dung, body.ma_mon_hoc, body.key, body.queries, body.limit, body.allowedChunkIds)
 
     @app.post('/documents/purge', response_model=PurgeResult)
     def purge(body: PurgeRequest):
-        return pipeline.purge(body.owner, body.course, body.document, body.keepIndexKey)
+        return pipeline.purge(body.ma_nguoi_dung, body.ma_mon_hoc, body.ma_tai_lieu, body.keepIndexKey)
 
     @app.post('/storage/reconcile', response_model=ReconcileResult)
     def reconcile(body: ReconcileRequest):
-        return pipeline.reconcile(body.owner, body.course, body.keepIndexKeys, body.keepVectorKeys,
+        return pipeline.reconcile(body.ma_nguoi_dung, body.ma_mon_hoc, body.keepIndexKeys, body.keepVectorKeys,
                                   body.busyDocuments, body.graceSeconds)
 
     return app

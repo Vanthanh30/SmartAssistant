@@ -5,17 +5,21 @@ import { topicEvidence } from './topicEvidence.js';
 export function answerCoverage(question, sources) {
   const plan = planQuestion(question);
   const items = plan.items.map((item) => {
-    const lexical = sources.filter((source) => topicEvidence(item.query, source.content).supported);
+    const lexical = sources.filter(
+      (source) => topicEvidence(item.query, source.noi_dung).supported,
+    );
     const semantic = sources.filter(
       (source) =>
         source.retrievalMethod === 'hybrid' ||
         source.retrievalMethod === 'context' ||
         (Number.isFinite(source.score) && source.score >= 0.65),
     );
-    const selected = [...new Map([...lexical, ...semantic].map((s) => [s.chunkId, s])).values()];
+    const selected = [
+      ...new Map([...lexical, ...semantic].map((s) => [s.ma_doan_tai_lieu, s])).values(),
+    ];
     return {
       ...item,
-      sourceIds: selected.map((s) => s.chunkId),
+      sourceIds: selected.map((s) => s.ma_doan_tai_lieu),
       ...(lexical.length === 0 && selected.length > 0 ? { semanticOnly: true } : {}),
     };
   });

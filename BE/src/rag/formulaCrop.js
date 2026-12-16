@@ -56,8 +56,8 @@ export function renderFormulaCrop(
         data.length > 2 * 1024 ** 2 ||
         data.subarray(0, 8).toString('hex') !== '89504e470d0a1a0a' ||
         !Number.isSafeInteger(result.page) ||
-        result.page < source.pageFrom ||
-        result.page > source.pageTo ||
+        result.page < source.trang_bat_dau ||
+        result.page > source.trang_ket_thuc ||
         !region ||
         !['left', 'top', 'width', 'height'].every((key) => Number.isFinite(region[key])) ||
         region.left < 0 ||

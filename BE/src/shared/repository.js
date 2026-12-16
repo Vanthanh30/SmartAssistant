@@ -1,10 +1,11 @@
 import { AppError } from './AppError.js';
 import { fromDb } from '../helpers/values.js';
 import { tables } from './baseRepository.js';
+import { normalizeStoredFields } from './storedFieldNames.js';
 
 export const missing = () =>
   new AppError(404, 'NOT_FOUND', 'Không tìm thấy dữ liệu thuộc tài khoản của bạn.');
-export const json = (v) => (typeof v === 'string' ? JSON.parse(v) : v);
+export const json = (v) => normalizeStoredFields(typeof v === 'string' ? JSON.parse(v) : v);
 
 export async function atomic(pool, work) {
   const db = await pool.getConnection();
@@ -29,61 +30,61 @@ export function studyAssistantRepository(db) {
   };
 
   return {
-    async course(owner, id) {
+    async course(ma_nguoi_dung, id) {
       const [rows] = await tables.courses.findOne(db, {
         ma_mon_hoc: id,
-        ma_nguoi_dung: owner,
+        ma_nguoi_dung: ma_nguoi_dung,
       });
       if (!rows.length) throw missing();
       return rows[0];
     },
 
-    document: (owner, id, ready = false) =>
+    document: (ma_nguoi_dung, id, ready = false) =>
       one(
-        `SELECT d.*, m.ma_nguoi_dung 
-         FROM tai_lieu d 
-         JOIN mon_hoc m USING(ma_mon_hoc) 
-         WHERE d.ma_tai_lieu = ? 
-           AND m.ma_nguoi_dung = ? 
+        `SELECT d.*, m.ma_nguoi_dung
+         FROM tai_lieu d
+         JOIN mon_hoc m USING(ma_mon_hoc)
+         WHERE d.ma_tai_lieu = ?
+           AND m.ma_nguoi_dung = ?
            AND d.ngay_xoa IS NULL
-           ${ready ? " AND d.trang_thai = 'sẵn sàng'" : ''}`,
-        [id, owner],
+           ${ready ? " AND d.trang_thai = 'SAN_SANG'" : ''}`,
+        [id, ma_nguoi_dung],
       ),
 
-    async chunks(owner, id, from = 1, to = 10000) {
-      await this.document(owner, id, true);
+    async chunks(ma_nguoi_dung, id, from = 1, to = 10000) {
+      await this.document(ma_nguoi_dung, id, true);
       const [rows] = await db.execute(
-        `SELECT * 
-         FROM doan_tai_lieu 
-         WHERE ma_tai_lieu = ? 
-           AND trang_bat_dau <= ? 
-           AND trang_ket_thuc >= ? 
-         ORDER BY thu_tu_doan 
+        `SELECT *
+         FROM doan_tai_lieu
+         WHERE ma_tai_lieu = ?
+           AND trang_bat_dau <= ?
+           AND trang_ket_thuc >= ?
+         ORDER BY thu_tu_doan
          LIMIT 50001`,
         [id, to, from],
       );
       return rows;
     },
 
-    conversation: (owner, id) =>
+    conversation: (ma_nguoi_dung, id) =>
       one(
-        `SELECT h.*, m.ma_nguoi_dung, m.ten_mon_hoc 
-         FROM hoi_thoai h 
-         JOIN mon_hoc m USING(ma_mon_hoc) 
-         WHERE h.ma_hoi_thoai = ? 
+        `SELECT h.*, m.ma_nguoi_dung, m.ten_mon_hoc
+         FROM hoi_thoai h
+         JOIN mon_hoc m USING(ma_mon_hoc)
+         WHERE h.ma_hoi_thoai = ?
            AND m.ma_nguoi_dung = ?`,
-        [id, owner],
+        [id, ma_nguoi_dung],
       ),
 
-    set: (owner, id, lock = false) =>
+    set: (ma_nguoi_dung, id, lock = false) =>
       one(
-        `SELECT b.* 
-         FROM bai_on_tap b 
-         JOIN mon_hoc m USING(ma_mon_hoc) 
-         WHERE b.ma_bai_on_tap = ? 
+        `SELECT b.*
+         FROM bai_on_tap b
+         JOIN mon_hoc m USING(ma_mon_hoc)
+         WHERE b.ma_bai_on_tap = ?
            AND m.ma_nguoi_dung = ?
            ${lock ? ' FOR UPDATE' : ''}`,
-        [id, owner],
+        [id, ma_nguoi_dung],
       ),
 
     async items(id) {
@@ -95,44 +96,39 @@ export function studyAssistantRepository(db) {
       return rows;
     },
 
-    attempt: (owner, id, lock = false) =>
+    attempt: (ma_nguoi_dung, id, lock = false) =>
       one(
-        `SELECT a.* 
-         FROM lan_lam_bai a 
-         JOIN bai_on_tap b USING(ma_bai_on_tap) 
-         JOIN mon_hoc m USING(ma_mon_hoc) 
-         WHERE a.ma_lan_lam_bai = ? 
-           AND a.ma_nguoi_dung = ? 
+        `SELECT a.*
+         FROM lan_lam_bai a
+         JOIN bai_on_tap b USING(ma_bai_on_tap)
+         JOIN mon_hoc m USING(ma_mon_hoc)
+         WHERE a.ma_lan_lam_bai = ?
+           AND a.ma_nguoi_dung = ?
            AND m.ma_nguoi_dung = ?
            ${lock ? ' FOR UPDATE' : ''}`,
-        [id, owner, owner],
+        [id, ma_nguoi_dung, ma_nguoi_dung],
       ),
 
-    session: (owner, id) =>
+    session: (ma_nguoi_dung, id) =>
       one(
-        `SELECT b.*, p.ma_nguoi_dung, p.dieu_kien_hoc, d.ma_mon_hoc 
-         FROM buoi_hoc b 
-         JOIN ke_hoach_hoc p USING(ma_ke_hoach) 
-         JOIN tai_lieu d USING(ma_tai_lieu) 
-         JOIN mon_hoc m ON m.ma_mon_hoc = p.ma_mon_hoc 
-         WHERE b.ma_buoi_hoc = ? 
-           AND p.ma_nguoi_dung = ? 
-           AND m.ma_nguoi_dung = ? 
+        `SELECT b.*, p.ma_nguoi_dung, p.dieu_kien_hoc, d.ma_mon_hoc
+         FROM buoi_hoc b
+         JOIN ke_hoach_hoc p USING(ma_ke_hoach)
+         JOIN tai_lieu d USING(ma_tai_lieu)
+         JOIN mon_hoc m ON m.ma_mon_hoc = p.ma_mon_hoc
+         WHERE b.ma_buoi_hoc = ?
+           AND p.ma_nguoi_dung = ?
+           AND m.ma_nguoi_dung = ?
            AND d.ma_mon_hoc = p.ma_mon_hoc`,
-        [id, owner, owner],
+        [id, ma_nguoi_dung, ma_nguoi_dung],
       ),
 
-    async connection(owner) {
-      const [rows] = await tables.googleConnections.findById(db, owner, {
-        columns: [
-          'dinh_danh_google AS googleSub',
-          'email_google AS googleEmail',
-          'refresh_token_ma_hoa AS ciphertext',
-          'trang_thai AS connectionStatus',
-        ],
+    async connection(ma_nguoi_dung) {
+      const [rows] = await tables.googleConnections.findById(db, ma_nguoi_dung, {
+        columns: ['dinh_danh_google', 'email_google', 'refresh_token_ma_hoa', 'trang_thai'],
       });
       const row = rows[0];
-      return row ? { ...row, connectionStatus: fromDb(row.connectionStatus) } : null;
+      return row ? { ...row, trang_thai: fromDb(row.trang_thai) } : null;
     },
   };
 }

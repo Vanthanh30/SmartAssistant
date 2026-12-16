@@ -6,39 +6,58 @@ export const documentRepository = {
     return db.execute(`SELECT d.ma_tai_lieu, m.ma_nguoi_dung
       FROM tai_lieu d JOIN mon_hoc m USING(ma_mon_hoc)
       JOIN nguoi_dung u ON u.ma_nguoi_dung = m.ma_nguoi_dung
-      WHERE d.ngay_xoa IS NULL AND d.trang_thai = 'đã tải lên'
+      WHERE d.ngay_xoa IS NULL AND d.trang_thai = 'DA_TAI_LEN'
         AND JSON_EXTRACT(d.cau_hinh_xu_ly, '$.queue.enabled') = true
-        AND u.trang_thai = 'hoạt động' AND u.vai_tro = 'học sinh'
+        AND u.trang_thai = 'HOAT_DONG' AND u.vai_tro = 'học sinh'
       ORDER BY d.ma_tai_lieu LIMIT 20`);
   },
 
-  documentForQueue(db, owner, id) {
-    return db.execute(`SELECT d.* FROM tai_lieu d JOIN mon_hoc m USING(ma_mon_hoc)
-      WHERE d.ma_tai_lieu = ? AND m.ma_nguoi_dung = ? AND d.ngay_xoa IS NULL FOR UPDATE`, [id, owner]);
+  documentForQueue(db, ma_nguoi_dung, id) {
+    return db.execute(
+      `SELECT d.* FROM tai_lieu d JOIN mon_hoc m USING(ma_mon_hoc)
+      WHERE d.ma_tai_lieu = ? AND m.ma_nguoi_dung = ? AND d.ngay_xoa IS NULL FOR UPDATE`,
+      [id, ma_nguoi_dung],
+    );
   },
 
   enqueue(db, id, meta) {
-    return db.execute("UPDATE tai_lieu SET trang_thai = 'đã tải lên', cau_hinh_xu_ly = ? WHERE ma_tai_lieu = ?", [JSON.stringify(meta), id]);
+    return db.execute(
+      "UPDATE tai_lieu SET trang_thai = 'DA_TAI_LEN', cau_hinh_xu_ly = ? WHERE ma_tai_lieu = ?",
+      [JSON.stringify(meta), id],
+    );
   },
 
   upsertChunks(db, rows) {
-    return db.query(`INSERT INTO doan_tai_lieu
+    return db.query(
+      `INSERT INTO doan_tai_lieu
       (ma_tai_lieu, thu_tu_doan, noi_dung, ma_bam_doan, trang_bat_dau, trang_ket_thuc, vi_tri_tren_trang)
       VALUES ? ON DUPLICATE KEY UPDATE noi_dung = VALUES(noi_dung), ma_bam_doan = VALUES(ma_bam_doan),
-      trang_bat_dau = VALUES(trang_bat_dau), trang_ket_thuc = VALUES(trang_ket_thuc), vi_tri_tren_trang = VALUES(vi_tri_tren_trang)`, [rows]);
+      trang_bat_dau = VALUES(trang_bat_dau), trang_ket_thuc = VALUES(trang_ket_thuc), vi_tri_tren_trang = VALUES(vi_tri_tren_trang)`,
+      [rows],
+    );
   },
 
   documentChunks(db, id) {
-    return db.execute('SELECT ma_doan_tai_lieu, thu_tu_doan, ma_vec_to FROM doan_tai_lieu WHERE ma_tai_lieu = ?', [id]);
+    return db.execute(
+      'SELECT ma_doan_tai_lieu, thu_tu_doan, ma_vec_to FROM doan_tai_lieu WHERE ma_tai_lieu = ?',
+      [id],
+    );
   },
 
-  updateIndexPositionsBatch(db, course, manifestKey, positions) {
+  updateIndexPositionsBatch(db, ma_mon_hoc, manifestKey, positions) {
     const cases = positions.map(() => 'WHEN ? THEN ?').join(' ');
-    return db.execute(`UPDATE bieu_dien_noi_dung b JOIN doan_tai_lieu ch ON ch.ma_vec_to = b.ma_bieu_dien
+    return db.execute(
+      `UPDATE bieu_dien_noi_dung b JOIN doan_tai_lieu ch ON ch.ma_vec_to = b.ma_bieu_dien
       JOIN tai_lieu d USING(ma_tai_lieu) SET b.dinh_danh_chi_muc = ?,
       b.ma_trong_chi_muc = CASE ch.ma_doan_tai_lieu ${cases} END
       WHERE d.ma_mon_hoc = ? AND ch.ma_doan_tai_lieu IN (${positions.map(() => '?').join(',')})`,
-    [manifestKey, ...positions.flatMap(p => [p.chunkId, p.position]), course, ...positions.map(p => p.chunkId)]);
+      [
+        manifestKey,
+        ...positions.flatMap((p) => [p.ma_doan_tai_lieu, p.ma_trong_chi_muc]),
+        ma_mon_hoc,
+        ...positions.map((p) => p.ma_doan_tai_lieu),
+      ],
+    );
   },
   acquireCourseLock(db, parameters) {
     return db.execute('SELECT GET_LOCK(?,0) AS n', parameters);
@@ -50,13 +69,13 @@ export const documentRepository = {
 
   indexDocuments(db, parameters) {
     return db.execute(
-      `SELECT d.* 
-       FROM tai_lieu d 
-       JOIN mon_hoc m USING(ma_mon_hoc) 
-       WHERE m.ma_nguoi_dung = ? 
-         AND d.ma_mon_hoc = ? 
-         AND d.ngay_xoa IS NULL 
-         AND (d.trang_thai = 'sẵn sàng' OR d.ma_tai_lieu = ?) 
+      `SELECT d.*
+       FROM tai_lieu d
+       JOIN mon_hoc m USING(ma_mon_hoc)
+       WHERE m.ma_nguoi_dung = ?
+         AND d.ma_mon_hoc = ?
+         AND d.ngay_xoa IS NULL
+         AND (d.trang_thai = 'SAN_SANG' OR d.ma_tai_lieu = ?)
        ORDER BY d.ma_tai_lieu`,
       parameters,
     );
@@ -64,11 +83,11 @@ export const documentRepository = {
 
   updateIndexPositions(db, parameters) {
     return db.execute(
-      `UPDATE bieu_dien_noi_dung b 
-       JOIN doan_tai_lieu ch ON ch.ma_vec_to = b.ma_bieu_dien 
-       JOIN tai_lieu d USING(ma_tai_lieu) 
-       SET b.dinh_danh_chi_muc = ?, b.ma_trong_chi_muc = ? 
-       WHERE ch.ma_doan_tai_lieu = ? 
+      `UPDATE bieu_dien_noi_dung b
+       JOIN doan_tai_lieu ch ON ch.ma_vec_to = b.ma_bieu_dien
+       JOIN tai_lieu d USING(ma_tai_lieu)
+       SET b.dinh_danh_chi_muc = ?, b.ma_trong_chi_muc = ?
+       WHERE ch.ma_doan_tai_lieu = ?
          AND d.ma_mon_hoc = ?`,
       parameters,
     );
@@ -82,11 +101,11 @@ export const documentRepository = {
 
   listCourseDocuments(db, parameters) {
     return db.query(
-      `SELECT * 
-       FROM tai_lieu 
-       WHERE ma_mon_hoc = ? 
-         AND ngay_xoa IS NULL 
-       ORDER BY ma_tai_lieu DESC 
+      `SELECT *
+       FROM tai_lieu
+       WHERE ma_mon_hoc = ?
+         AND ngay_xoa IS NULL
+       ORDER BY ma_tai_lieu DESC
        LIMIT ? OFFSET ?`,
       parameters,
     );
@@ -94,11 +113,11 @@ export const documentRepository = {
 
   ownerDocuments(db, parameters) {
     return db.execute(
-      `SELECT d.* 
-       FROM tai_lieu d 
-       JOIN mon_hoc m USING(ma_mon_hoc) 
-       WHERE m.ma_nguoi_dung = ? 
-         AND d.ngay_xoa IS NULL 
+      `SELECT d.*
+       FROM tai_lieu d
+       JOIN mon_hoc m USING(ma_mon_hoc)
+       WHERE m.ma_nguoi_dung = ?
+         AND d.ngay_xoa IS NULL
        LIMIT 5001`,
       parameters,
     );
@@ -120,7 +139,7 @@ export const documentRepository = {
 
   countReadyDocuments(db, parameters) {
     return db.execute(
-      "SELECT COUNT(*) AS n FROM tai_lieu WHERE ma_mon_hoc = ? AND trang_thai = 'sẵn sàng' AND ngay_xoa IS NULL",
+      "SELECT COUNT(*) AS n FROM tai_lieu WHERE ma_mon_hoc = ? AND trang_thai = 'SAN_SANG' AND ngay_xoa IS NULL",
       parameters,
     );
   },
@@ -137,7 +156,7 @@ export const documentRepository = {
 
   markProcessing(db, parameters) {
     return db.execute(
-      "UPDATE tai_lieu SET trang_thai = 'đang xử lý', ngay_xu_ly = NULL WHERE ma_tai_lieu = ?",
+      "UPDATE tai_lieu SET trang_thai = 'DANG_XU_LY', ngay_xu_ly = NULL WHERE ma_tai_lieu = ?",
       parameters,
     );
   },
@@ -153,7 +172,7 @@ export const documentRepository = {
       `INSERT INTO doan_tai_lieu(
         ma_tai_lieu, thu_tu_doan, noi_dung, ma_bam_doan, trang_bat_dau, trang_ket_thuc, vi_tri_tren_trang
       ) VALUES(?, ?, ?, ?, ?, ?, ?)
-      ON DUPLICATE KEY UPDATE 
+      ON DUPLICATE KEY UPDATE
         noi_dung = VALUES(noi_dung),
         ma_bam_doan = VALUES(ma_bam_doan),
         trang_bat_dau = VALUES(trang_bat_dau),
@@ -173,9 +192,9 @@ export const documentRepository = {
 
   obsoleteVectors(db, parameters, orders) {
     return db.execute(
-      `SELECT ma_vec_to 
-       FROM doan_tai_lieu 
-       WHERE ma_tai_lieu = ? 
+      `SELECT ma_vec_to
+       FROM doan_tai_lieu
+       WHERE ma_tai_lieu = ?
          AND thu_tu_doan NOT IN (${orders.map(() => '?').join(',')})`,
       parameters,
     );
@@ -183,8 +202,8 @@ export const documentRepository = {
 
   deleteObsoleteChunks(db, parameters, orders) {
     return db.execute(
-      `DELETE FROM doan_tai_lieu 
-       WHERE ma_tai_lieu = ? 
+      `DELETE FROM doan_tai_lieu
+       WHERE ma_tai_lieu = ?
          AND thu_tu_doan NOT IN (${orders.map(() => '?').join(',')})`,
       parameters,
     );
@@ -192,8 +211,8 @@ export const documentRepository = {
 
   deleteUnreferencedVector(db, parameters) {
     return db.execute(
-      `DELETE FROM bieu_dien_noi_dung 
-       WHERE ma_bieu_dien = ? 
+      `DELETE FROM bieu_dien_noi_dung
+       WHERE ma_bieu_dien = ?
          AND NOT EXISTS(SELECT 1 FROM doan_tai_lieu WHERE ma_vec_to = ?)`,
       parameters,
     );
@@ -234,8 +253,8 @@ export const documentRepository = {
 
   markReady(db, parameters) {
     return db.execute(
-      `UPDATE tai_lieu 
-       SET so_trang = ?, cau_hinh_xu_ly = ?, trang_thai = 'sẵn sàng', ngay_xu_ly = UTC_TIMESTAMP() 
+      `UPDATE tai_lieu
+       SET so_trang = ?, cau_hinh_xu_ly = ?, trang_thai = 'SAN_SANG', ngay_xu_ly = UTC_TIMESTAMP()
        WHERE ma_tai_lieu = ?`,
       parameters,
     );
@@ -243,22 +262,22 @@ export const documentRepository = {
 
   markFailed(db, parameters) {
     return db.execute(
-      `UPDATE tai_lieu 
-       SET trang_thai = 'thất bại', cau_hinh_xu_ly = ? 
-       WHERE ma_tai_lieu = ? AND trang_thai = 'đang xử lý'`,
+      `UPDATE tai_lieu
+       SET trang_thai = 'THAT_BAI', cau_hinh_xu_ly = ?
+       WHERE ma_tai_lieu = ? AND trang_thai = 'DANG_XU_LY'`,
       parameters,
     );
   },
 
   markDeleting(db, parameters) {
     return tables.documents.updateById(db, parameters[0], {
-      trang_thai: 'đang xóa',
+      trang_thai: 'DANG_XOA',
     });
   },
 
   markDeleted(db, parameters) {
     return db.execute(
-      "UPDATE tai_lieu SET ngay_xoa = UTC_TIMESTAMP(), trang_thai = 'đã xóa' WHERE ma_tai_lieu = ?",
+      "UPDATE tai_lieu SET ngay_xoa = UTC_TIMESTAMP(), trang_thai = 'DA_XOA' WHERE ma_tai_lieu = ?",
       parameters,
     );
   },

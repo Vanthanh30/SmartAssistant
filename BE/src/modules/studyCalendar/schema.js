@@ -17,39 +17,50 @@ const reminder = z
 export const sessionInput = z
   .object({
     requestId: z.uuid().toLowerCase(),
-    courseId: id.nullable().default(null),
-    title: z.string().trim().normalize().min(1).max(200),
-    goal: note,
-    start: timestamp,
-    end: timestamp,
-    reminderMinutes: reminder,
+    ma_mon_hoc: id.nullable().default(null),
+    tieu_de: z.string().trim().normalize().min(1).max(200),
+    noi_dung_can_hoc: note,
+    bat_dau_luc: timestamp,
+    ket_thuc_luc: timestamp,
+    nhac_truoc_phut: reminder,
     googleSync: z.boolean().default(false),
   })
   .strict()
   .refine(
-    (v) => new Date(v.end) > new Date(v.start) && new Date(v.end) - new Date(v.start) <= 86400000,
+    (v) =>
+      new Date(v.ket_thuc_luc) > new Date(v.bat_dau_luc) &&
+      new Date(v.ket_thuc_luc) - new Date(v.bat_dau_luc) <= 86400000,
     { message: 'Buổi học phải dài hơn 0 và tối đa24 giờ.' },
   );
 export const revision = z.object({ version: z.number().int().positive() }).strict();
-export const overdueInput = z.object({
-  courseId: id.optional(),
-  page: z.coerce.number().int().min(1).max(10000).default(1),
-}).strict();
+export const overdueInput = z
+  .object({
+    ma_mon_hoc: id.optional(),
+    page: z.coerce.number().int().min(1).max(10000).default(1),
+  })
+  .strict();
 export const patchInput = z
   .object({ version: z.number().int().positive(), session: sessionInput })
   .strict();
 export const interval = z
-  .object({ day: z.number().int().min(1).max(7), start: clock, end: clock })
+  .object({ day: z.number().int().min(1).max(7), bat_dau_luc: clock, ket_thuc_luc: clock })
   .strict()
-  .refine((v) => v.start !== v.end, { message: 'Hai mốc giờ phải khác nhau.' });
+  .refine((v) => v.bat_dau_luc !== v.ket_thuc_luc, { message: 'Hai mốc giờ phải khác nhau.' });
 const exception = z
-  .object({ date, allDay: z.boolean(), start: clock.optional(), end: clock.optional() })
+  .object({
+    date,
+    allDay: z.boolean(),
+    bat_dau_luc: clock.optional(),
+    ket_thuc_luc: clock.optional(),
+  })
   .strict()
-  .refine((v) => v.allDay || !!(v.start && v.end && v.start !== v.end));
+  .refine(
+    (v) => v.allDay || !!(v.bat_dau_luc && v.ket_thuc_luc && v.bat_dau_luc !== v.ket_thuc_luc),
+  );
 const goal = z
   .object({
-    courseId: id.nullable(),
-    goal: note,
+    ma_mon_hoc: id.nullable(),
+    noi_dung_can_hoc: note,
     sessions: z.number().int().min(1).max(60),
     duration: z.number().int().min(15).max(180),
     priority: z.enum(['high', 'normal', 'low']),
@@ -71,7 +82,7 @@ export const planInput = z
     maxMinutesPerDay: z.number().int().min(30).max(480),
     preferred: z.enum(['none', 'morning', 'afternoon', 'evening']).default('none'),
     alternate: z.boolean().default(true),
-    reminderMinutes: reminder,
+    nhac_truoc_phut: reminder,
     googleSync: z.boolean().default(false),
     locked: z.array(locked).max(60).default([]),
   })
@@ -81,7 +92,7 @@ export const planInput = z
       ctx.addIssue({ code: 'custom', path: ['week'], message: 'Chọn ngày Thứ Hai bắt đầu tuần.' });
     if (v.goals.reduce((n, g) => n + g.sessions, 0) > 60)
       ctx.addIssue({ code: 'custom', path: ['goals'], message: 'Tối đa60 buổi mỗi đề xuất.' });
-    if (new Set(v.goals.map((g) => g.courseId)).size !== v.goals.length)
+    if (new Set(v.goals.map((g) => g.ma_mon_hoc)).size !== v.goals.length)
       ctx.addIssue({
         code: 'custom',
         path: ['goals'],
@@ -106,8 +117,8 @@ export const listInput = z
   .object({
     from: timestamp,
     to: timestamp,
-    courseId: id.optional(),
-    status: z.enum(['planned', 'completed', 'cancelled']).optional(),
+    ma_mon_hoc: id.optional(),
+    trang_thai: z.enum(['planned', 'completed', 'cancelled']).optional(),
     page: z.coerce.number().int().min(1).max(10000).default(1),
   })
   .strict()

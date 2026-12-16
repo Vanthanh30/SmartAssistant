@@ -42,28 +42,28 @@ export const learningRepository = {
 
   countSets(db, parameters) {
     return db.execute(
-      "SELECT COUNT(*) AS n FROM bai_on_tap WHERE ma_mon_hoc = ? AND trang_thai <> 'đã lưu trữ'",
+      "SELECT COUNT(*) AS n FROM bai_on_tap WHERE ma_mon_hoc = ? AND trang_thai <> 'DA_LUU_TRU'",
       parameters,
     );
   },
 
   listSets(db, parameters) {
     return db.query(
-      `SELECT 
+      `SELECT
         b.*,
         (SELECT COUNT(*) FROM cau_hoi_on_tap q WHERE q.ma_bai_on_tap = b.ma_bai_on_tap) AS n,
-        (SELECT COUNT(DISTINCT j.id) 
-         FROM cau_hoi_on_tap q 
-         JOIN JSON_TABLE(q.nguon_tham_khao, '$.sources[*]' COLUMNS(id VARCHAR(64) PATH '$.ma_doan_goc')) j 
-         WHERE q.ma_bai_on_tap = b.ma_bai_on_tap) AS source_count,
-        (SELECT COUNT(*) FROM lan_lam_bai a WHERE a.ma_bai_on_tap = b.ma_bai_on_tap AND a.trang_thai = 'hoàn thành') AS completed_attempts,
-        (SELECT a.diem FROM lan_lam_bai a WHERE a.ma_bai_on_tap = b.ma_bai_on_tap AND a.trang_thai = 'hoàn thành' ORDER BY a.bat_dau_luc ASC LIMIT 1) AS first_score,
-        (SELECT a.diem FROM lan_lam_bai a WHERE a.ma_bai_on_tap = b.ma_bai_on_tap AND a.trang_thai = 'hoàn thành' ORDER BY a.bat_dau_luc DESC LIMIT 1) AS latest_score,
-        (SELECT MAX(a.diem) FROM lan_lam_bai a WHERE a.ma_bai_on_tap = b.ma_bai_on_tap AND a.trang_thai = 'hoàn thành') AS best_score
-      FROM bai_on_tap b 
-      WHERE b.ma_mon_hoc = ? 
-        AND b.trang_thai <> 'đã lưu trữ' 
-      ORDER BY b.ngay_tao DESC, b.ma_bai_on_tap DESC 
+        (SELECT COUNT(DISTINCT j.id)
+         FROM cau_hoi_on_tap q
+         JOIN JSON_TABLE(q.nguon_tham_khao, '$.sources[*]' COLUMNS(id VARCHAR(64) PATH '$.ma_doan_goc')) j
+         WHERE q.ma_bai_on_tap = b.ma_bai_on_tap) AS so_nguon,
+        (SELECT COUNT(*) FROM lan_lam_bai a WHERE a.ma_bai_on_tap = b.ma_bai_on_tap AND a.trang_thai = 'HOAN_THANH') AS so_lan_hoan_thanh,
+        (SELECT a.diem FROM lan_lam_bai a WHERE a.ma_bai_on_tap = b.ma_bai_on_tap AND a.trang_thai = 'HOAN_THANH' ORDER BY a.bat_dau_luc ASC LIMIT 1) AS diem_lan_dau,
+        (SELECT a.diem FROM lan_lam_bai a WHERE a.ma_bai_on_tap = b.ma_bai_on_tap AND a.trang_thai = 'HOAN_THANH' ORDER BY a.bat_dau_luc DESC LIMIT 1) AS diem_gan_nhat,
+        (SELECT MAX(a.diem) FROM lan_lam_bai a WHERE a.ma_bai_on_tap = b.ma_bai_on_tap AND a.trang_thai = 'HOAN_THANH') AS diem_cao_nhat
+      FROM bai_on_tap b
+      WHERE b.ma_mon_hoc = ?
+        AND b.trang_thai <> 'DA_LUU_TRU'
+      ORDER BY b.ngay_tao DESC, b.ma_bai_on_tap DESC
       LIMIT ? OFFSET ?`,
       parameters,
     );
@@ -71,10 +71,10 @@ export const learningRepository = {
 
   findOwnedSet(db, parameters) {
     return db.execute(
-      `SELECT b.* 
-       FROM bai_on_tap b 
-       JOIN mon_hoc m USING(ma_mon_hoc) 
-       WHERE b.ma_bai_on_tap = ? 
+      `SELECT b.*
+       FROM bai_on_tap b
+       JOIN mon_hoc m USING(ma_mon_hoc)
+       WHERE b.ma_bai_on_tap = ?
          AND m.ma_nguoi_dung = ?`,
       parameters,
     );
@@ -86,15 +86,15 @@ export const learningRepository = {
 
   findReusable(db, parameters) {
     return db.execute(
-      `SELECT b.ma_bai_on_tap 
-       FROM bai_on_tap b 
-       JOIN mon_hoc m USING(ma_mon_hoc) 
-       WHERE b.ma_mon_hoc = ? 
-         AND m.ma_nguoi_dung = ? 
-         AND b.trang_thai = 'sẵn sàng' 
-         AND JSON_UNQUOTE(JSON_EXTRACT(b.cau_hinh_tao, '$.reuseFingerprint')) = ? 
-         AND JSON_UNQUOTE(JSON_EXTRACT(b.cau_hinh_tao, '$.verified')) = 'true' 
-       ORDER BY b.ngay_tao DESC 
+      `SELECT b.ma_bai_on_tap
+       FROM bai_on_tap b
+       JOIN mon_hoc m USING(ma_mon_hoc)
+       WHERE b.ma_mon_hoc = ?
+         AND m.ma_nguoi_dung = ?
+         AND b.trang_thai = 'SAN_SANG'
+         AND JSON_UNQUOTE(JSON_EXTRACT(b.cau_hinh_tao, '$.reuseFingerprint')) = ?
+         AND JSON_UNQUOTE(JSON_EXTRACT(b.cau_hinh_tao, '$.verified')) = 'true'
+       ORDER BY b.ngay_tao DESC
        LIMIT 1`,
       parameters,
     );
@@ -102,14 +102,14 @@ export const learningRepository = {
 
   recentCourseQuizPrompts(db, parameters) {
     return db.execute(
-      `SELECT q.noi_dung_cau_hoi AS prompt
+      `SELECT q.noi_dung_cau_hoi
        FROM cau_hoi_on_tap q
        JOIN bai_on_tap b ON b.ma_bai_on_tap = q.ma_bai_on_tap
        JOIN mon_hoc m ON m.ma_mon_hoc = b.ma_mon_hoc
        WHERE b.ma_mon_hoc = ?
          AND m.ma_nguoi_dung = ?
          AND b.loai_bai = 'trắc nghiệm'
-         AND b.trang_thai <> 'đã lưu trữ'
+         AND b.trang_thai <> 'DA_LUU_TRU'
        ORDER BY b.ngay_tao DESC, q.thu_tu ASC
        LIMIT 36`,
       parameters,
@@ -167,8 +167,8 @@ export const learningRepository = {
   insertAttempt(db, parameters) {
     const [ma_lan_lam_bai, ma_bai_on_tap, ma_nguoi_dung] = parameters;
     return db.execute(
-      `INSERT INTO lan_lam_bai(ma_lan_lam_bai, ma_bai_on_tap, ma_nguoi_dung, trang_thai, bat_dau_luc) 
-       VALUES(?, ?, ?, 'đang làm', UTC_TIMESTAMP())`,
+      `INSERT INTO lan_lam_bai(ma_lan_lam_bai, ma_bai_on_tap, ma_nguoi_dung, trang_thai, bat_dau_luc)
+       VALUES(?, ?, ?, 'DANG_LAM', UTC_TIMESTAMP())`,
       [ma_lan_lam_bai, ma_bai_on_tap, ma_nguoi_dung],
     );
   },
@@ -179,8 +179,8 @@ export const learningRepository = {
 
   completeAttempt(db, parameters) {
     return db.execute(
-      `UPDATE lan_lam_bai 
-       SET diem = ?, trang_thai = 'hoàn thành', hoan_thanh_luc = UTC_TIMESTAMP(3) 
+      `UPDATE lan_lam_bai
+       SET diem = ?, trang_thai = 'HOAN_THANH', hoan_thanh_luc = UTC_TIMESTAMP(3)
        WHERE ma_lan_lam_bai = ?`,
       parameters,
     );
@@ -188,16 +188,16 @@ export const learningRepository = {
 
   listAttempts(db, parameters) {
     return db.execute(
-      `SELECT 
+      `SELECT
         a.*,
         (SELECT COUNT(*) FROM cau_hoi_on_tap WHERE ma_bai_on_tap = a.ma_bai_on_tap) AS total,
         (SELECT COUNT(*) FROM chi_tiet_lam_bai WHERE ma_lan_lam_bai = a.ma_lan_lam_bai AND tra_loi_dung = 1) AS correct,
         (SELECT ROUND(AVG(CASE muc_do_ghi_nho WHEN 'dễ' THEN 100 WHEN 'tốt' THEN 80 WHEN 'khó' THEN 40 WHEN 'học lại' THEN 0 ELSE NULL END), 2)
-         FROM chi_tiet_lam_bai WHERE ma_lan_lam_bai = a.ma_lan_lam_bai) AS retention_score
-      FROM lan_lam_bai a 
-      WHERE a.ma_bai_on_tap = ? 
-        AND a.ma_nguoi_dung = ? 
-      ORDER BY a.bat_dau_luc DESC 
+         FROM chi_tiet_lam_bai WHERE ma_lan_lam_bai = a.ma_lan_lam_bai) AS diem_ghi_nho
+      FROM lan_lam_bai a
+      WHERE a.ma_bai_on_tap = ?
+        AND a.ma_nguoi_dung = ?
+      ORDER BY a.bat_dau_luc DESC
       LIMIT 50`,
       parameters,
     );
@@ -205,7 +205,7 @@ export const learningRepository = {
 
   completedAttemptsWithAnswers(db, parameters) {
     return db.execute(
-      `SELECT 
+      `SELECT
         a.ma_lan_lam_bai,
         a.diem,
         a.bat_dau_luc,
@@ -218,7 +218,7 @@ export const learningRepository = {
       JOIN chi_tiet_lam_bai c USING(ma_lan_lam_bai)
       WHERE a.ma_bai_on_tap = ?
         AND a.ma_nguoi_dung = ?
-        AND a.trang_thai = 'hoàn thành'
+        AND a.trang_thai = 'HOAN_THANH'
       ORDER BY a.bat_dau_luc ASC, a.ma_lan_lam_bai ASC`,
       parameters,
     );
@@ -238,10 +238,10 @@ export const learningRepository = {
 
   deleteAttemptDetails(db, parameters) {
     return db.execute(
-      `DELETE c 
-       FROM chi_tiet_lam_bai c 
-       JOIN lan_lam_bai a USING(ma_lan_lam_bai) 
-       JOIN cau_hoi_on_tap q USING(ma_cau_hoi) 
+      `DELETE c
+       FROM chi_tiet_lam_bai c
+       JOIN lan_lam_bai a USING(ma_lan_lam_bai)
+       JOIN cau_hoi_on_tap q USING(ma_cau_hoi)
        WHERE a.ma_bai_on_tap = ? OR q.ma_bai_on_tap = ?`,
       parameters,
     );

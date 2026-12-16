@@ -47,9 +47,9 @@
         },
         {
           "name": "trang_thai",
-          "type": "ENUM('hoạt động','bị khóa')",
+          "type": "ENUM('HOAT_DONG','BI_KHOA')",
           "nullable": false,
-          "default": "'hoạt động'",
+          "default": "'HOAT_DONG'",
           "autoIncrement": false
         },
         {
@@ -179,7 +179,7 @@
           "name": "trang_thai",
           "type": "VARCHAR(30)",
           "nullable": false,
-          "default": "'đã tải lên'",
+          "default": "'DA_TAI_LEN'",
           "autoIncrement": false
         },
         {
@@ -223,7 +223,7 @@
       ],
       "unique": [],
       "checks": [
-        "`trang_thai` IN ('đã tải lên','đang xử lý','sẵn sàng','thất bại','đang xóa','đã xóa','không hỗ trợ')",
+        "`trang_thai` IN ('DA_TAI_LEN','DANG_XU_LY','SAN_SANG','THAT_BAI','DANG_XOA','DA_XOA','KHONG_HO_TRO')",
         "`so_trang` IS NULL OR `so_trang` >= 1"
       ],
       "indexes": [
@@ -500,7 +500,7 @@
           "name": "trang_thai",
           "type": "VARCHAR(30)",
           "nullable": false,
-          "default": "'đang xử lý'",
+          "default": "'DANG_XU_LY'",
           "autoIncrement": false
         },
         {
@@ -530,7 +530,7 @@
       ],
       "unique": [],
       "checks": [
-        "`trang_thai` IN ('đang xử lý','đã trả lời','không đủ ngữ cảnh','thất bại')"
+        "`trang_thai` IN ('DANG_XU_LY','DA_TRA_LOI','KHONG_DU_NGU_CANH','THAT_BAI')"
       ],
       "indexes": []
     },
@@ -714,7 +714,7 @@
           "name": "trang_thai",
           "type": "VARCHAR(20)",
           "nullable": false,
-          "default": "'sẵn sàng'",
+          "default": "'SAN_SANG'",
           "autoIncrement": false
         },
         {
@@ -737,7 +737,7 @@
       ],
       "unique": [],
       "checks": [
-        "`trang_thai` IN ('đang tạo','sẵn sàng','thất bại','đã lưu trữ')"
+        "`trang_thai` IN ('DANG_TAO','SAN_SANG','THAT_BAI','DA_LUU_TRU')"
       ],
       "indexes": []
     },
@@ -846,7 +846,7 @@
           "name": "trang_thai",
           "type": "VARCHAR(20)",
           "nullable": false,
-          "default": "'đang làm'",
+          "default": "'DANG_LAM'",
           "autoIncrement": false
         },
         {
@@ -888,7 +888,7 @@
       ],
       "unique": [],
       "checks": [
-        "`trang_thai` IN ('đang làm','hoàn thành')",
+        "`trang_thai` IN ('DANG_LAM','HOAN_THANH')",
         "`diem` IS NULL OR `diem` BETWEEN 0 AND 100"
       ],
       "indexes": []
@@ -1029,7 +1029,7 @@
           "name": "trang_thai",
           "type": "VARCHAR(20)",
           "nullable": false,
-          "default": "'đã xác nhận'",
+          "default": "'DA_XAC_NHAN'",
           "autoIncrement": false
         },
         {
@@ -1058,7 +1058,7 @@
       "unique": [],
       "checks": [
         "`ngay_ket_thuc` >= `ngay_bat_dau` AND `so_buoi_mong_muon` >= 1",
-        "`trang_thai` IN ('đã xác nhận','hoàn thành','đã hủy')"
+        "`trang_thai` IN ('DA_XAC_NHAN','HOAN_THANH','DA_HUY')"
       ],
       "indexes": []
     },
@@ -1124,7 +1124,7 @@
           "name": "trang_thai",
           "type": "VARCHAR(20)",
           "nullable": false,
-          "default": "'đã lên lịch'",
+          "default": "'DA_LEN_LICH'",
           "autoIncrement": false
         },
         {
@@ -1153,7 +1153,7 @@
       "unique": [],
       "checks": [
         "`ket_thuc_luc` > `bat_dau_luc`",
-        "`trang_thai` IN ('đã lên lịch','hoàn thành','đã hủy')"
+        "`trang_thai` IN ('DA_LEN_LICH','HOAN_THANH','DA_HUY')"
       ],
       "indexes": [
         [
@@ -1196,7 +1196,7 @@
           "name": "trang_thai",
           "type": "VARCHAR(20)",
           "nullable": false,
-          "default": "'chưa kết nối'",
+          "default": "'CHUA_KET_NOI'",
           "autoIncrement": false
         },
         {
@@ -1223,7 +1223,7 @@
         ]
       ],
       "checks": [
-        "`trang_thai` IN ('chưa kết nối','đã kết nối','đã ngắt kết nối','cần kết nối lại')"
+        "`trang_thai` IN ('CHUA_KET_NOI','DA_KET_NOI','DA_NGAT_KET_NOI','CAN_KET_NOI_LAI')"
       ],
       "indexes": []
     }

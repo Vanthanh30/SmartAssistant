@@ -54,14 +54,14 @@ function formatOverviewSummary(diagnostics = []) {
   const strong = diagnostics.filter((c) => c.level === 'strong');
   const weak = diagnostics.filter((c) => c.level === 'weak' || c.level === 'moderate');
   if (!weak.length && strong.length) {
-    return `Đã nắm vững tất cả môn học (${strong.map((c) => `${c.courseName}: ${c.latestAvg}%`).join(', ')}).`;
+    return `Đã nắm vững tất cả môn học (${strong.map((c) => `${c.ten_mon_hoc}: ${c.latestAvg}%`).join(', ')}).`;
   }
   const parts = [];
   if (strong.length) {
-    parts.push(`Nắm vững: ${strong.map((c) => `${c.courseName} (${c.latestAvg}%)`).join(', ')}`);
+    parts.push(`Nắm vững: ${strong.map((c) => `${c.ten_mon_hoc} (${c.latestAvg}%)`).join(', ')}`);
   }
   if (weak.length) {
-    parts.push(`Cần củng cố gấp: ${weak.map((c) => `${c.courseName} (${c.latestAvg}%)`).join(', ')}`);
+    parts.push(`Cần củng cố gấp: ${weak.map((c) => `${c.ten_mon_hoc} (${c.latestAvg}%)`).join(', ')}`);
   }
   return parts.join(' · ') + '.';
 }
@@ -337,21 +337,21 @@ function CourseVerticalChart({ courses = [], sets = [], selectedCourseId, onSele
   }
 
   const enriched = courses.map((course) => {
-    const courseSets = sets.filter((s) => s.courseId === course.id && s.completedAttempts > 0);
+    const courseSets = sets.filter((s) => s.ma_mon_hoc === course.ma_mon_hoc && s.so_lan_hoan_thanh > 0);
     const firstAvg =
       courseSets.length > 0
         ? Math.round(
-            courseSets.reduce((sum, s) => sum + (s.firstScore ?? s.latestScore ?? 0), 0) /
+            courseSets.reduce((sum, s) => sum + (s.diem_lan_dau ?? s.diem_gan_nhat ?? 0), 0) /
               courseSets.length,
           )
         : 0;
     const latestAvg =
       courseSets.length > 0
         ? Math.round(
-            courseSets.reduce((sum, s) => sum + (s.latestScore ?? 0), 0) / courseSets.length,
+            courseSets.reduce((sum, s) => sum + (s.diem_gan_nhat ?? 0), 0) / courseSets.length,
           )
         : Math.round(course.averageScore ?? 0);
-    const hasMultiple = courseSets.some((s) => s.completedAttempts >= 2);
+    const hasMultiple = courseSets.some((s) => s.so_lan_hoan_thanh >= 2);
     const delta = hasMultiple ? latestAvg - firstAvg : null;
     const statusClass =
       latestAvg >= 75 ? 'is-strong' : latestAvg >= 45 ? 'is-moderate' : 'is-weak';
@@ -387,14 +387,14 @@ function CourseVerticalChart({ courses = [], sets = [], selectedCourseId, onSele
 
           <div className="vchart-columns">
             {enriched.map((c) => {
-              const isSelected = selectedCourseId === c.id;
+              const isSelected = selectedCourseId === c.ma_mon_hoc;
               return (
                 <button
-                  key={c.id}
+                  key={c.ma_mon_hoc}
                   type="button"
-                  onClick={() => onSelectCourse(isSelected ? 'all' : c.id)}
+                  onClick={() => onSelectCourse(isSelected ? 'all' : c.ma_mon_hoc)}
                   className={`vchart-group ${isSelected ? 'is-selected' : ''}`}
-                  title={`Bấm để lọc bộ học môn ${c.name}`}
+                  title={`Bấm để lọc bộ học môn ${c.ten_mon_hoc}`}
                 >
                   <div className="vchart-bars-pair">
                     {c.hasMultiple && (
@@ -412,7 +412,7 @@ function CourseVerticalChart({ courses = [], sets = [], selectedCourseId, onSele
                     </div>
                   </div>
                   <div className="vchart-xlabel">
-                    <strong>{c.name}</strong>
+                    <strong>{c.ten_mon_hoc}</strong>
                     {c.delta != null && c.delta !== 0 ? (
                       <small className={c.delta > 0 ? 'is-up' : 'is-down'}>
                         {c.delta > 0 ? `+${c.delta}%` : `${c.delta}%`}
@@ -452,20 +452,20 @@ export function StudentOverviewPage() {
   const [setPage, setSetPage] = useState(1);
   const SETS_PER_PAGE = 6;
 
-  const handleSelectCourse = (courseId) => {
-    setSelectedCourseId(courseId);
+  const handleSelectCourse = (ma_mon_hoc) => {
+    setSelectedCourseId(ma_mon_hoc);
     setSetPage(1);
   };
 
   const overview = useQuery({
-    queryKey: ['student-overview', auth?.user.id],
+    queryKey: ['student-overview', auth?.user.ma_nguoi_dung],
     queryFn: ({ signal }) => api('/users/me/overview', { signal }),
     retry: false,
   });
 
   const upcomingSchedule = useQuery({
-    queryKey: ['overview-upcoming-sessions', auth?.user.id],
-    enabled: !!auth?.user.id,
+    queryKey: ['overview-upcoming-sessions', auth?.user.ma_nguoi_dung],
+    enabled: !!auth?.user.ma_nguoi_dung,
     queryFn: ({ signal }) => {
       const startOfToday = new Date();
       startOfToday.setHours(0, 0, 0, 0);
@@ -504,7 +504,7 @@ export function StudentOverviewPage() {
   const filteredSets =
     selectedCourseId === 'all'
       ? sets
-      : sets.filter((s) => s.courseId === selectedCourseId);
+      : sets.filter((s) => s.ma_mon_hoc === selectedCourseId);
 
   const totalSetPages = Math.max(1, Math.ceil(filteredSets.length / SETS_PER_PAGE));
   const safeSetPage = Math.min(setPage, totalSetPages);
@@ -519,7 +519,7 @@ export function StudentOverviewPage() {
   const visibleDiagnostics =
     selectedCourseId === 'all'
       ? [...allDiagnostics].sort((a, b) => a.latestAvg - b.latestAvg)
-      : allDiagnostics.filter((c) => c.courseId === selectedCourseId);
+      : allDiagnostics.filter((c) => c.ma_mon_hoc === selectedCourseId);
 
   return (
     <section className="student-overview-page" aria-label="Tổng quan học tập">
@@ -544,8 +544,8 @@ export function StudentOverviewPage() {
 
       {(() => {
         const allUpcoming = (upcomingSchedule.data?.sessions || [])
-          .filter((s) => s.status !== 'cancelled')
-          .sort((a, b) => new Date(a.start) - new Date(b.start));
+          .filter((s) => s.trang_thai !== 'cancelled')
+          .sort((a, b) => new Date(a.bat_dau_luc) - new Date(b.bat_dau_luc));
         const vnDateKey = (iso) =>
           new Intl.DateTimeFormat('en-CA', {
             timeZone: 'Asia/Ho_Chi_Minh',
@@ -554,9 +554,9 @@ export function StudentOverviewPage() {
             day: '2-digit',
           }).format(new Date(iso));
         const todayKey = vnDateKey(new Date().toISOString());
-        const todaySessions = allUpcoming.filter((s) => vnDateKey(s.start) === todayKey);
+        const todaySessions = allUpcoming.filter((s) => vnDateKey(s.bat_dau_luc) === todayKey);
         const nextSessions = allUpcoming
-          .filter((s) => s.status === 'planned' && new Date(s.end) >= new Date())
+          .filter((s) => s.trang_thai === 'planned' && new Date(s.ket_thuc_luc) >= new Date())
           .slice(0, 3);
         const displaySessions = todaySessions.length > 0 ? todaySessions : nextSessions;
 
@@ -567,7 +567,7 @@ export function StudentOverviewPage() {
                 <h3>
                   <Clock3 size={20} aria-hidden="true" />
                   {todaySessions.length > 0
-                    ? `Việc học hôm nay (${todaySessions.filter((s) => s.status === 'completed').length}/${todaySessions.length} buổi hoàn thành)`
+                    ? `Việc học hôm nay (${todaySessions.filter((s) => s.trang_thai === 'completed').length}/${todaySessions.length} buổi hoàn thành)`
                     : 'Kế hoạch học sắp tới'}
                 </h3>
                 <p className="hint">
@@ -588,24 +588,24 @@ export function StudentOverviewPage() {
                 {displaySessions.map((s) => {
                   const durMin = Math.max(
                     1,
-                    Math.round((new Date(s.end) - new Date(s.start)) / 60000),
+                    Math.round((new Date(s.ket_thuc_luc) - new Date(s.bat_dau_luc)) / 60000),
                   );
                   return (
                     <article
-                      key={s.id}
-                      className={`overview-today-card ${s.status === 'completed' ? 'is-done' : ''}`}
+                      key={s.ma_buoi_hoc}
+                      className={`overview-today-card ${s.trang_thai === 'completed' ? 'is-done' : ''}`}
                     >
                       <div className="overview-today-main">
                         <span className="overview-today-when">
-                          {friendlySessionTime(s.start)} · {durMin} phút
+                          {friendlySessionTime(s.bat_dau_luc)} · {durMin} phút
                         </span>
-                        <strong>{s.title}</strong>
+                        <strong>{s.tieu_de}</strong>
                       </div>
                       <Link
                         className="overview-action-link"
-                        to={sessionStudyPath(s.id)}
+                        to={sessionStudyPath(s.ma_buoi_hoc)}
                       >
-                        {s.status === 'completed' ? 'Xem lại' : 'Vào học ngay'}
+                        {s.trang_thai === 'completed' ? 'Xem lại' : 'Vào học ngay'}
                         <ArrowRight size={14} aria-hidden="true" />
                       </Link>
                     </article>
@@ -647,7 +647,7 @@ export function StudentOverviewPage() {
             </span>
             <small>Quiz & Flashcard</small>
           </div>
-          <strong className="overview-kpi-value">{summary.completedAttempts} lượt làm</strong>
+          <strong className="overview-kpi-value">{summary.so_lan_hoan_thanh} lượt làm</strong>
           <span className="overview-kpi-sub">
             {summary.totalSets} bộ · TB: {summary.averageScore != null ? `${summary.averageScore}%` : 'Chưa có'}
           </span>
@@ -708,12 +708,12 @@ export function StudentOverviewPage() {
               <div className="vchart-ai-course-list">
                 {visibleDiagnostics.map((diag) => (
                   <article
-                    key={diag.courseId}
+                    key={diag.ma_mon_hoc}
                     className={`vchart-ai-course-card is-${diag.level}`}
                   >
                     <div className="vchart-ai-course-top">
                       <div className="vchart-ai-course-title">
-                        <strong>Môn: {diag.courseName}</strong>
+                        <strong>Môn: {diag.ten_mon_hoc}</strong>
                         <span className={`quiz-topic-status-pill is-${diag.level}`}>
                           {diag.statusText || LEVEL_LABELS[diag.level] || LEVEL_LABELS.unstarted} ·{' '}
                           {diag.latestAvg}%
@@ -739,7 +739,7 @@ export function StudentOverviewPage() {
                           )}
                           <Link
                             className="overview-action-link is-primary-soft"
-                            to={`/app/courses/${diag.courseId}?view=study${diag.weakParts?.[0]?.topic ? `&topic=${encodeURIComponent(diag.weakParts[0].topic)}` : ''}`}
+                            to={`/app/courses/${diag.ma_mon_hoc}?view=study${diag.weakParts?.[0]?.topic ? `&topic=${encodeURIComponent(diag.weakParts[0].topic)}` : ''}`}
                           >
                             <Plus size={13} aria-hidden="true" />
                             Tạo bài khắc phục
@@ -755,7 +755,7 @@ export function StudentOverviewPage() {
                           {diag.weakParts.map((part, pIdx) => (
                             <Link
                               key={pIdx}
-                              to={`/app/learning/${part.setId}`}
+                              to={`/app/learning/${part.ma_bai_on_tap}`}
                               className="vchart-weak-part-chip"
                               title="Bấm để luyện lại phần này"
                             >
@@ -784,7 +784,7 @@ export function StudentOverviewPage() {
                     ) : (
                       <p className="hint">
                         <span>
-                          Kết quả luyện tập cho thấy môn <strong>{diag.courseName}</strong> cần
+                          Kết quả luyện tập cho thấy môn <strong>{diag.ten_mon_hoc}</strong> cần
                           củng cố. Chưa đủ dữ liệu để xác định phần kiến thức cụ thể cần bù đắp.
                         </span>
                       </p>
@@ -813,14 +813,14 @@ export function StudentOverviewPage() {
               </button>
               {courses.map((c) => (
                 <button
-                  key={c.id}
+                  key={c.ma_mon_hoc}
                   type="button"
-                  className={`course-tab-chip ${selectedCourseId === c.id ? 'is-active' : ''}`}
-                  aria-pressed={selectedCourseId === c.id}
-                  title={c.name}
-                  onClick={() => handleSelectCourse(c.id)}
+                  className={`course-tab-chip ${selectedCourseId === c.ma_mon_hoc ? 'is-active' : ''}`}
+                  aria-pressed={selectedCourseId === c.ma_mon_hoc}
+                  title={c.ten_mon_hoc}
+                  onClick={() => handleSelectCourse(c.ma_mon_hoc)}
                 >
-                  {c.name}
+                  {c.ten_mon_hoc}
                 </button>
               ))}
             </div>
@@ -832,9 +832,9 @@ export function StudentOverviewPage() {
             <div className="overview-sets-paginated-wrap">
               <ul className="overview-clean-set-list">
                 {paginatedSets.map((set) => {
-                  const score = set.latestScore ?? 0;
+                  const score = set.diem_gan_nhat ?? 0;
                   const statusClass =
-                    set.completedAttempts === 0
+                    set.so_lan_hoan_thanh === 0
                       ? 'is-unstarted'
                       : score >= 75
                         ? 'is-strong'
@@ -842,14 +842,14 @@ export function StudentOverviewPage() {
                           ? 'is-moderate'
                           : 'is-weak';
                   return (
-                    <li key={set.id} className="clean-set-row">
+                    <li key={set.ma_bai_on_tap} className="clean-set-row">
                       <div className="clean-set-main">
                         <div className="clean-set-header">
-                          <span className={`overview-badge kind-${set.kind}`}>
-                            {set.kind === 'quiz' ? 'Quiz' : 'Flashcard'}
+                          <span className={`overview-badge kind-${set.loai_bai}`}>
+                            {set.loai_bai === 'quiz' ? 'Quiz' : 'Flashcard'}
                           </span>
-                          <strong title={set.title}>{set.title}</strong>
-                          <span className="quiz-topic-course">{set.courseName}</span>
+                          <strong title={set.ten_bai_on_tap}>{set.ten_bai_on_tap}</strong>
+                          <span className="quiz-topic-course">{set.ten_mon_hoc}</span>
                           {set.scoreDelta != null && set.scoreDelta !== 0 && (
                             <span
                               className={`overview-delta-badge ${set.scoreDelta > 0 ? 'is-up' : 'is-down'}`}
@@ -863,17 +863,17 @@ export function StudentOverviewPage() {
                             <div
                               className={`quiz-topic-fill ${statusClass}`}
                               style={{
-                                width: `${set.completedAttempts > 0 ? Math.max(5, score) : 0}%`,
+                                width: `${set.so_lan_hoan_thanh > 0 ? Math.max(5, score) : 0}%`,
                               }}
                             />
                           </div>
                           <span className="clean-set-score">
-                            {set.completedAttempts > 0 ? `${score}%` : 'Chưa làm'}
+                            {set.so_lan_hoan_thanh > 0 ? `${score}%` : 'Chưa làm'}
                           </span>
                         </div>
                       </div>
-                      <Link className="overview-action-link" to={`/app/learning/${set.id}`}>
-                        {set.completedAttempts > 0 ? 'Ôn tiếp' : 'Bắt đầu'}
+                      <Link className="overview-action-link" to={`/app/learning/${set.ma_bai_on_tap}`}>
+                        {set.so_lan_hoan_thanh > 0 ? 'Ôn tiếp' : 'Bắt đầu'}
                         <ArrowRight size={14} aria-hidden="true" />
                       </Link>
                     </li>

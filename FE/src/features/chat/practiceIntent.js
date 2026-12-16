@@ -1,3 +1,4 @@
+import { messageText } from './messageFields.js';
 const fold = (value) =>
   value
     .normalize("NFD")
@@ -29,8 +30,8 @@ export function practiceTopic(question, messages = []) {
   const facets =
     "(?:công thức|cách dùng|dấu hiệu nhận biết|định nghĩa|khái niệm|đặc điểm|ứng dụng|ví dụ|formula|usage|definition|concept|examples?)";
   for (const message of [...messages].reverse()) {
-    if (message.role !== "user" || isPracticeIntent(message.content)) continue;
-    let topic = message.content.trim().replace(/[.!?]+$/u, "");
+    if (message.role !== "user" || isPracticeIntent(messageText(message))) continue;
+    let topic = messageText(message).trim().replace(/[.!?]+$/u, "");
     if (/(?:^|\s)(?:nó|đó|này)(?:\s|$)/iu.test(topic)) continue;
     topic = topic
       .replace(
@@ -59,10 +60,15 @@ export function recentPracticeTopics(messages = []) {
     .filter((item) => item.role === "user")
     .slice(-12)
     .reverse()) {
+    const answer = messages.find((item) =>
+      item.role === "assistant" && String(item.ma_luot_hoi_dap) === String(message.ma_luot_hoi_dap));
+    if (answer && (answer.knowledgeScope === "general" ||
+      (answer.trang_thai !== "answered" && answer.ket_qua_kiem_chung !== "đạt") ||
+      !answer.citations?.length)) continue;
     if (
-      isPracticeIntent(message.content) ||
+      isPracticeIntent(messageText(message)) ||
       /^(?:cho(?: tôi| mình)? |lấy |nêu )?(?:ví dụ|giải thích thêm|nói rõ hơn)[.!?]*$/iu.test(
-        message.content.trim(),
+        messageText(message).trim(),
       )
     )
       continue;

@@ -11,48 +11,48 @@ export function StudySessionForm({ session, initialSlot, courses, csrfToken, onC
   const { data: auth } = useAuth();
   const [value, setValue] = useState(() =>
     session
-      ? { ...session, start: localInput(session.start), end: localInput(session.end) }
+      ? { ...session, bat_dau_luc: localInput(session.bat_dau_luc), ket_thuc_luc: localInput(session.ket_thuc_luc) }
       : {
           requestId: crypto.randomUUID(),
-          courseId: null,
-          title: '',
-          goal: '',
-          start: localNow().plus({ hours: 1 }).startOf('hour').toFormat("yyyy-MM-dd'T'HH:mm"),
-          end: localNow().plus({ hours: 2 }).startOf('hour').toFormat("yyyy-MM-dd'T'HH:mm"),
-          reminderMinutes: 10,
+          ma_mon_hoc: null,
+          tieu_de: '',
+          noi_dung_can_hoc: '',
+          bat_dau_luc: localNow().plus({ hours: 1 }).startOf('hour').toFormat("yyyy-MM-dd'T'HH:mm"),
+          ket_thuc_luc: localNow().plus({ hours: 2 }).startOf('hour').toFormat("yyyy-MM-dd'T'HH:mm"),
+          nhac_truoc_phut: 10,
           googleSync: false,
           ...(initialSlot
             ? {
                 ...initialSlot,
                 requestId: crypto.randomUUID(),
-                start: localInput(initialSlot.start),
-                end: localInput(initialSlot.end),
-                courseId: initialSlot.courseId || null,
+                bat_dau_luc: localInput(initialSlot.bat_dau_luc),
+                ket_thuc_luc: localInput(initialSlot.ket_thuc_luc),
+                ma_mon_hoc: initialSlot.ma_mon_hoc || null,
               }
             : {}),
         },
   );
   const mutation = useMutation({
     mutationFn: () => {
-      if ((auth?.schemaVersion === 16 && !value.documentId) || value.studyScope?.unitIds?.length === 0)
+      if ((auth?.schemaVersion === 16 && !value.ma_tai_lieu) || value.studyScope?.unitIds?.length === 0)
         throw Error('Chọn tài liệu và ít nhất một phần muốn học.');
       const body = {
         requestId: value.requestId,
-        courseId: value.courseId,
-        title: value.title,
-        goal: value.goal,
-        start: fromInput(value.start),
-        end: fromInput(value.end),
-        reminderMinutes: value.reminderMinutes,
+        ma_mon_hoc: value.ma_mon_hoc,
+        tieu_de: value.tieu_de,
+        noi_dung_can_hoc: value.noi_dung_can_hoc,
+        bat_dau_luc: fromInput(value.bat_dau_luc),
+        ket_thuc_luc: fromInput(value.ket_thuc_luc),
+        nhac_truoc_phut: value.nhac_truoc_phut,
         googleSync: value.googleSync,
         ...(value.studyScope ? { studyScope: value.studyScope } : {}),
         ...(value.lesson ? { lesson: value.lesson } : {}),
-        ...(value.documentId
-          ? { documentId: value.documentId, pageFrom: value.pageFrom, pageTo: value.pageTo }
+        ...(value.ma_tai_lieu
+          ? { ma_tai_lieu: value.ma_tai_lieu, trang_bat_dau: value.trang_bat_dau, trang_ket_thuc: value.trang_ket_thuc }
           : {}),
       };
       return calendarWrite(
-        session ? `/lich-hoc/${session.id}` : '/lich-hoc',
+        session ? `/lich-hoc/${session.ma_buoi_hoc}` : '/lich-hoc',
         session ? { version: session.version, session: body } : body,
         csrfToken,
         session ? 'PATCH' : 'POST',

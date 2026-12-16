@@ -2,9 +2,9 @@ import { cleanDocumentText } from './documentAnswer.js';
 import { normalizeConceptText } from './queryTerms.js';
 
 export const notFoundAnswer = () => ({
-  status: 'insufficient_context',
+  trang_thai: 'insufficient_context',
   model: 'document-extractive',
-  answer: 'Không tìm thấy nội dung này trong tài liệu.',
+  noi_dung_tra_loi: 'Không tìm thấy nội dung này trong tài liệu.',
   sources: [],
 });
 

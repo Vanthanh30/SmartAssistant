@@ -1,4 +1,5 @@
 import { pdfTextLines, geometryRows, columnReadingOrder } from './pdfTextGeometry.js';
+import { focusedTableRegion } from './pdfTableRegion.js';
 export { pdfTextLines } from './pdfTextGeometry.js';
 // Used by the chat UI and the backend crop worker; keep this module browser-independent.
 // Match text anchors, then retain the surrounding pixels (not reconstructed maths).
@@ -157,7 +158,10 @@ export function pdfImageBoxes(operatorList, viewport, OPS, Util) {
         [1, 0],
         [0, 1],
         [1, 1],
-      ].map((point) => Util.applyTransform(point, transform));
+      ].map(([x, y]) => [
+        transform[0] * x + transform[2] * y + transform[4],
+        transform[1] * x + transform[3] * y + transform[5],
+      ]);
       const left = Math.min(...points.map((p) => p[0]));
       const right = Math.max(...points.map((p) => p[0]));
       const top = Math.min(...points.map((p) => p[1]));
@@ -174,7 +178,7 @@ export function pdfImageBoxes(operatorList, viewport, OPS, Util) {
 }
 
 // Exact block anchor, not the user's broad question. Ambiguous matches fail closed.
-function locateExactBlockRegion(items, viewport, source) {
+function locateExactBlockRegion(items, viewport, source, { allowTextOverlap = false } = {}) {
   const compact = (text) => text.normalize("NFC").replace(/\s/gu, "");
   const needle = compact(source.anchor || "");
   if (!needle) return null;
@@ -275,7 +279,7 @@ function locateExactBlockRegion(items, viewport, source) {
     bottom: Math.max(...selected.map((box) => box.bottom)),
   };
   for (const box of boxes.filter((box) => !selected.includes(box))) {
-    if (
+    if (!allowTextOverlap &&
       box.left < core.right &&
       box.right > core.left &&
       box.top < core.bottom &&
@@ -298,7 +302,13 @@ function locateExactBlockRegion(items, viewport, source) {
 
 // When formula glyph order differs, locate the verified text immediately before AND after it.
 // Both boundaries must uniquely agree; never replace this with a whole-page crop.
-export function locateBlockRegion(items, viewport, source) {
+export function locateBlockRegion(items, viewport, source, geometry) {
+  if (source.tableFocus) return focusedTableRegion(source, viewport,
+    anchor => locateExactBlockRegion(items, viewport, { anchor }, {
+      // Table captions may overlap watermarks. The painted table grid and all
+      // requested row labels still have to independently agree on the crop.
+      allowTextOverlap: anchor !== source.anchor,
+    }), geometry);
   const exact = locateExactBlockRegion(items, viewport, source);
   if (exact && exact.height < viewport.height * 0.65) return exact;
   const compact = (text) => text.normalize("NFC").replace(/\s/gu, "");

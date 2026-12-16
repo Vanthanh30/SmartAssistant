@@ -8,13 +8,13 @@ export function SessionFields({ value, onChange, courses = [] }) {
     onChange({
       ...value,
       [key]: val,
-      ...(key === 'courseId'
+      ...(key === 'ma_mon_hoc'
         ? {
-            documentId: undefined,
+            ma_tai_lieu: undefined,
             studyScope: undefined,
             lesson: undefined,
-            pageFrom: 1,
-            pageTo: 1,
+            trang_bat_dau: 1,
+            trang_ket_thuc: 1,
           }
         : {}),
     });
@@ -25,20 +25,20 @@ export function SessionFields({ value, onChange, courses = [] }) {
         <input
           required
           maxLength={200}
-          value={value.title}
-          onChange={(e) => update('title', e.target.value)}
+          value={value.tieu_de}
+          onChange={(e) => update('tieu_de', e.target.value)}
         />
       </label>
       <label>
         Môn học
         <select
-          value={value.courseId || ''}
-          onChange={(e) => update('courseId', e.target.value || null)}
+          value={value.ma_mon_hoc || ''}
+          onChange={(e) => update('ma_mon_hoc', e.target.value || null)}
         >
           <option value="">{supportsCourseBasedScheduling ? 'Chọn môn học' : 'Tự do'}</option>
           {courses.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.name}
+            <option key={c.ma_mon_hoc} value={c.ma_mon_hoc}>
+              {c.ten_mon_hoc}
             </option>
           ))}
         </select>
@@ -48,7 +48,7 @@ export function SessionFields({ value, onChange, courses = [] }) {
           <LessonContent
             lesson={value.lesson}
             onChange={(lesson) =>
-              onChange({ ...value, lesson, goal: lesson.objectives.join('\n') })
+              onChange({ ...value, lesson, noi_dung_can_hoc: lesson.objectives.join('\n') })
             }
           />
         </div>
@@ -60,8 +60,8 @@ export function SessionFields({ value, onChange, courses = [] }) {
         <input
           type="datetime-local"
           required
-          value={value.start}
-          onChange={(e) => update('start', e.target.value)}
+          value={value.bat_dau_luc}
+          onChange={(e) => update("bat_dau_luc", e.target.value)}
         />
       </label>
       <label>
@@ -69,24 +69,24 @@ export function SessionFields({ value, onChange, courses = [] }) {
         <input
           type="datetime-local"
           required
-          value={value.end}
-          onChange={(e) => update('end', e.target.value)}
+          value={value.ket_thuc_luc}
+          onChange={(e) => update("ket_thuc_luc", e.target.value)}
         />
       </label>
       <label className="calendar-wide">
         Mục tiêu
         <textarea
           maxLength={5000}
-          value={value.goal}
-          onChange={(e) => update('goal', e.target.value)}
+          value={value.noi_dung_can_hoc}
+          onChange={(e) => update('noi_dung_can_hoc', e.target.value)}
         />
       </label>
       <label>
         Nhắc trước
         <select
-          value={value.reminderMinutes ?? 'none'}
+          value={value.nhac_truoc_phut ?? 'none'}
           onChange={(e) =>
-            update('reminderMinutes', e.target.value === 'none' ? null : Number(e.target.value))
+            update('nhac_truoc_phut', e.target.value === 'none' ? null : Number(e.target.value))
           }
         >
           <option value="none">Không nhắc trước</option>

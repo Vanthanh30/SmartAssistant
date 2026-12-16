@@ -26,7 +26,25 @@ const fold = (value) =>
     .replace(/\s+/gu, ' ')
     .trim();
 
-const STOP_WORDS = new Set(['thi', 'bai', 'chuong', 'chu', 'de', 'chuyen', 'phan', 'muc', 'cau', 'hoi', 'va', 'cua', 'cac', 'trong', 've', 'la', 'gi']);
+const STOP_WORDS = new Set([
+  'thi',
+  'bai',
+  'chuong',
+  'chu',
+  'de',
+  'chuyen',
+  'phan',
+  'muc',
+  'cau',
+  'hoi',
+  'va',
+  'cua',
+  'cac',
+  'trong',
+  've',
+  'la',
+  'gi',
+]);
 
 function topicTokens(text) {
   return (fold(text).match(/[a-z0-9]+/g) || []).filter((w) => !STOP_WORDS.has(w));
@@ -69,9 +87,10 @@ export function topicRanges(content, topics) {
     ),
   ].filter((m) => {
     const title = m[1].trim();
-    const isMajor = /^\s*(?:#{1,3}\s+|[IVX]+[.)]\s+|[A-Z][.)]\s+|\d+\s*\|\s+|(?:CÂU(?:\s+HỎI)?|CHƯƠNG|BÀI|CHỦ ĐỀ|CHUYÊN ĐỀ|PHẦN|MỤC|VẤN ĐỀ|CHAPTER|UNIT|LESSON|TOPIC|SECTION|MODULE|PART)\s)/iu.test(
-      m[0],
-    );
+    const isMajor =
+      /^\s*(?:#{1,3}\s+|[IVX]+[.)]\s+|[A-Z][.)]\s+|\d+\s*\|\s+|(?:CÂU(?:\s+HỎI)?|CHƯƠNG|BÀI|CHỦ ĐỀ|CHUYÊN ĐỀ|PHẦN|MỤC|VẤN ĐỀ|CHAPTER|UNIT|LESSON|TOPIC|SECTION|MODULE|PART)\s)/iu.test(
+        m[0],
+      );
     const letters = title.match(/\p{L}/gu) || [];
     const capitals = title.match(/\p{Lu}/gu) || [];
     const isAllCaps = letters.length >= 4 && capitals.length / letters.length > 0.7;
@@ -89,18 +108,18 @@ export function topicRanges(content, topics) {
       end: headings.find((next) => next.index > match.index)?.index ?? content.length,
     }));
   // Unstructured chunks may not expose section boundaries. Keep only chunks naming a topic;
-  // generation and semantic verification still enforce exact requested topics.
+  // generation and semantic ket_qua_kiem_chung still enforce exact requested topics.
   return needles.some((topic) => matchesTopic(content, topic, false))
     ? [{ start: 0, end: content.length }]
     : [];
 }
 
-export function topicsCovered(verdict, topics, itemCount = Infinity) {
+export function topicsCovered(verdict, topics, so_cau_hoi = Infinity) {
   if (!topics?.length) return true;
   const covered = verdict?.coveredTopicIndices;
   if (!Array.isArray(covered)) return false;
-  if (topics.length > itemCount) {
-    return new Set(covered).size >= Math.min(topics.length, Math.max(1, itemCount));
+  if (topics.length > so_cau_hoi) {
+    return new Set(covered).size >= Math.min(topics.length, Math.max(1, so_cau_hoi));
   }
   return topics.every((_, index) => covered.includes(index));
 }

@@ -35,7 +35,13 @@ export function AccountLayout({ role }) {
   const client = useQueryClient();
   const navigate = useNavigate();
   const { pathname } = useLocation();
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = useState(() => {
+    try {
+      return localStorage.getItem("studyassistant.sidebar-collapsed") === "true";
+    } catch {
+      return false;
+    }
+  });
   const [mobileOpen, setMobileOpen] = useState(false);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [isMobile, setIsMobile] = useState(
@@ -44,6 +50,15 @@ export function AccountLayout({ role }) {
   const sidebar = useRef(null);
   const menuTrigger = useRef(null);
   const accountMenuRef = useRef(null);
+  const compactSidebar = collapsed && !isMobile;
+
+  useEffect(() => {
+    try {
+      localStorage.setItem("studyassistant.sidebar-collapsed", String(collapsed));
+    } catch {
+      // Navigation still works when browser storage is unavailable.
+    }
+  }, [collapsed]);
 
   useEffect(() => {
     const media = window.matchMedia("(max-width: 850px)");
@@ -71,6 +86,8 @@ export function AccountLayout({ role }) {
   }, [accountMenuOpen]);
 
   useEffect(() => {
+    // Keep the post-navigation reset to preserve the existing layout lifecycle.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setAccountMenuOpen(false);
   }, [pathname]);
 
@@ -132,7 +149,7 @@ export function AccountLayout({ role }) {
   const detail = current && pathname !== current.to;
 
   let detailLabel = "Chi tiết";
-  if (detail && data?.user?.id) {
+  if (detail && data?.user?.ma_nguoi_dung) {
     const courseMatch = pathname.match(/^\/app\/courses\/([^/]+)/);
     const sessionMatch = pathname.match(
       /^\/app\/study-calendar\/sessions\/([^/]+)/,
@@ -142,27 +159,27 @@ export function AccountLayout({ role }) {
       const cached = client.getQueryData([
         "courses",
         "detail",
-        data.user.id,
+        data.user.ma_nguoi_dung,
         courseMatch[1],
       ]);
       detailLabel = cached?.name || "Không gian môn học";
     } else if (sessionMatch) {
       const cached = client.getQueryData([
         "study-session",
-        data.user.id,
+        data.user.ma_nguoi_dung,
         sessionMatch[1],
       ]);
       detailLabel = cached?.title || "Buổi học";
     } else if (historyMatch) {
       detailLabel = "Nội dung hội thoại";
     }
-  } else if (pathname.startsWith("/app/learning/") && data?.user?.id) {
+  } else if (pathname.startsWith("/app/learning/") && data?.user?.ma_nguoi_dung) {
     const setMatch = pathname.match(/^\/app\/learning\/([^/]+)/);
     if (setMatch) {
       const cached = client.getQueryData([
         "learning",
         "set",
-        data.user.id,
+        data.user.ma_nguoi_dung,
         setMatch[1],
       ]);
       if (cached?.title) detailLabel = cached.title;
@@ -172,7 +189,7 @@ export function AccountLayout({ role }) {
   const mutation = useMutation({
     mutationFn: () => logout(data.csrfToken),
     onSuccess: async () => {
-      clearCalendarStorage(data.user.id);
+      clearCalendarStorage(data.user.ma_nguoi_dung);
       await client.cancelQueries();
       client.setQueryData(sessionKey, null);
       client.removeQueries({ predicate: (query) => query.queryKey[0] !== "auth" });
@@ -184,7 +201,7 @@ export function AccountLayout({ role }) {
   };
 
   return (
-    <div className={`account ${collapsed ? "sidebar-collapsed" : ""}`}>
+    <div className={`account ${compactSidebar ? "sidebar-collapsed" : ""}`}>
       <a className="skip-link" href="#main-content">
         Đến nội dung chính
       </a>
@@ -205,7 +222,7 @@ export function AccountLayout({ role }) {
         <div className="sidebar-brand">
           <Brand
             to={role === "admin" ? "/admin/dashboard" : "/app/overview"}
-            compact={collapsed}
+            compact={compactSidebar}
           />
           <button
             className="icon-button mobile-close"
@@ -215,10 +232,23 @@ export function AccountLayout({ role }) {
             <X size={20} />
           </button>
         </div>
+        <button
+          type="button"
+          className="sidebar-toggle"
+          aria-label={collapsed ? "Mở rộng sidebar" : "Thu gọn sidebar"}
+          title={collapsed ? "Mở rộng thanh điều hướng" : "Thu gọn thanh điều hướng"}
+          aria-controls="account-navigation"
+          aria-expanded={!collapsed}
+          onClick={() => setCollapsed((value) => !value)}
+        >
+          {collapsed ? <PanelLeftOpen size={20} /> : <PanelLeftClose size={20} />}
+          {!collapsed && <span>Thu gọn</span>}
+        </button>
         <p className="nav-caption">
           {role === "admin" ? "QUẢN TRỊ HỆ THỐNG" : "KHÔNG GIAN CỦA BẠN"}
         </p>
         <nav
+          id="account-navigation"
           aria-label={
             role === "admin" ? "Điều hướng quản trị" : "Điều hướng học sinh"
           }
@@ -227,7 +257,8 @@ export function AccountLayout({ role }) {
             <NavLink
               key={item.to}
               to={item.to}
-              title={collapsed ? item.label : undefined}
+              title={compactSidebar ? item.label : undefined}
+              aria-label={item.label}
               onClick={() => setMobileOpen(false)}
               className={({ isActive }) => `nav-item ${isActive ? "active" : ""}`}
             >
@@ -237,7 +268,7 @@ export function AccountLayout({ role }) {
           ))}
         </nav>
         <div className="sidebar-bottom">
-          {!collapsed && role === "student" && (
+          {!compactSidebar && role === "student" && (
             <div className="sidebar-note">
               <BookOpen size={20} aria-hidden="true" />
               <strong>Học từ nguồn của bạn</strong>
@@ -248,7 +279,8 @@ export function AccountLayout({ role }) {
             className="nav-item logout-button"
             disabled={mutation.isPending}
             onClick={signOut}
-            title={collapsed ? "Đăng xuất" : undefined}
+            title={compactSidebar ? "Đăng xuất" : undefined}
+            aria-label="Đăng xuất"
           >
             <LogOut size={20} aria-hidden="true" />
             <span>
@@ -258,21 +290,6 @@ export function AccountLayout({ role }) {
                   ? "Đăng xuất mọi thiết bị"
                   : "Đăng xuất"}
             </span>
-          </button>
-          <button
-            className="sidebar-toggle"
-            aria-label={collapsed ? "Mở rộng sidebar" : "Thu gọn sidebar"}
-            aria-expanded={!collapsed}
-            onClick={() => setCollapsed((value) => !value)}
-          >
-            {collapsed ? (
-              <PanelLeftOpen size={20} />
-            ) : (
-              <>
-                <PanelLeftClose size={20} />
-                <span>Thu gọn</span>
-              </>
-            )}
           </button>
         </div>
       </aside>
@@ -288,6 +305,12 @@ export function AccountLayout({ role }) {
           >
             <Menu size={22} />
           </button>
+          <div className="mobile-header-brand">
+            <Brand
+              to={role === "admin" ? "/admin/dashboard" : "/app/overview"}
+              compact
+            />
+          </div>
           <div className="header-context">
             <nav className="breadcrumbs" aria-label="Đường dẫn">
               <span>{role === "admin" ? "Quản trị" : "Không gian học tập"}</span>
@@ -307,7 +330,7 @@ export function AccountLayout({ role }) {
             </strong>
           </div>
           {role === "student" && data?.user && (
-            <StudyReminderBell key={data.user.id} auth={data} />
+            <StudyReminderBell key={data.user.ma_nguoi_dung} auth={data} />
           )}
           {data?.user && (
             <details
@@ -322,12 +345,12 @@ export function AccountLayout({ role }) {
                     <Avatar user={data.user} />
                   ) : (
                     <span className="avatar avatar-fallback">
-                      {[...data.user.fullName][0]}
+                      {[...data.user.ho_ten][0]}
                     </span>
                   )}
                 </span>
                 <span className="account-identity">
-                  <strong>{data.user.fullName}</strong>
+                  <strong>{data.user.ho_ten}</strong>
                   <small>
                     {role === "admin" ? "Quản trị viên" : "Học sinh"}
                   </small>

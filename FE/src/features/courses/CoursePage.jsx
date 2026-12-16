@@ -20,14 +20,15 @@ const SchedulingChat = lazy(() =>
 );
 
 export function CoursePage() {
-  const { courseId } = useParams();
-  const [scope, setScope] = useState({ courseId: null, ids: null });
+  const { ma_mon_hoc } = useParams();
+  const [scope, setScope] = useState({ ma_mon_hoc: null, ids: null });
   const [chatPending, setChatPending] = useState(false);
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const [scheduleBusy, setScheduleBusy] = useState(false);
-  const documentIds = scope.courseId === courseId ? scope.ids : null;
-  const changeScope = (ids) => setScope({ courseId, ids });
+  const danh_sach_ma_tai_lieu = scope.ma_mon_hoc === ma_mon_hoc ? scope.ids : null;
+  const changeScope = (ids) => setScope({ ma_mon_hoc, ids });
   const [sourcesOpen, setSourcesOpen] = useState(true);
+  const [uploadCourseId, setUploadCourseId] = useState(null);
   const [params, setParams] = useSearchParams();
   const studyOpen =
     params.get("view") === "study" ||
@@ -42,8 +43,8 @@ export function CoursePage() {
   }
   const { data: auth } = useAuth();
   const course = useQuery({
-    queryKey: ["courses", "detail", auth?.user.id, courseId],
-    queryFn: ({ signal }) => getCourse(courseId, signal),
+    queryKey: ["courses", "detail", auth?.user.ma_nguoi_dung, ma_mon_hoc],
+    queryFn: ({ signal }) => getCourse(ma_mon_hoc, signal),
     retry: false,
   });
   if (course.isPending) return <StatusPanel title="Đang tải môn học…" />;
@@ -69,17 +70,17 @@ export function CoursePage() {
       <div className="workspace-heading page-heading">
         <div>
           <span className="eyebrow">KHÔNG GIAN MÔN HỌC</span>
-          <h1>{course.data.name}</h1>
+          <h1>{course.data.ten_mon_hoc}</h1>
           <p className="course-description">
-            {course.data.description ||
+            {course.data.mo_ta ||
               "Tập hợp nguồn học và khám phá kiến thức từ tài liệu của bạn."}
           </p>
         </div>
         <div className="actions">
           <Button
-            disabled={course.data.readyDocumentCount < 1}
+            disabled={course.data.so_tai_lieu_san_sang < 1}
             title={
-              course.data.readyDocumentCount < 1
+              course.data.so_tai_lieu_san_sang < 1
                 ? "Cần ít nhất 1 tài liệu Sẵn sàng để lên lịch học"
                 : "Lên lịch học cho môn này"
             }
@@ -102,7 +103,7 @@ export function CoursePage() {
         >
           <Files size={18} />
           {sourcesOpen ? "Thu gọn nguồn PDF" : "Mở nguồn PDF"} ·{" "}
-          {course.data.readyDocumentCount} sẵn sàng
+          {course.data.so_tai_lieu_san_sang} sẵn sàng
         </Button>
         <Button
           className={!studyOpen ? "workspace-mode-active" : ""}
@@ -132,33 +133,39 @@ export function CoursePage() {
           hidden={!sourcesOpen}
         >
           <DocumentsPanel
-            key={courseId}
-            courseId={courseId}
-            documentIds={documentIds}
+            key={ma_mon_hoc}
+            ma_mon_hoc={ma_mon_hoc}
+            danh_sach_ma_tai_lieu={danh_sach_ma_tai_lieu}
             onScopeChange={studyOpen ? undefined : changeScope}
             scopeDisabled={chatPending}
+            uploadOpen={uploadCourseId === ma_mon_hoc}
+            onUploadOpenChange={(open) => setUploadCourseId(open ? ma_mon_hoc : null)}
           />
         </div>
         <div id="course-chat" hidden={studyOpen}>
           <ChatPanel
-            key={`chat-${courseId}`}
-            courseId={courseId}
-            readyDocumentCount={course.data.readyDocumentCount}
+            key={`chat-${ma_mon_hoc}`}
+            ma_mon_hoc={ma_mon_hoc}
+            so_tai_lieu_san_sang={course.data.so_tai_lieu_san_sang}
             isActive={!studyOpen}
-            documentIds={documentIds}
+            danh_sach_ma_tai_lieu={danh_sach_ma_tai_lieu}
             onScopeChange={changeScope}
+            onChooseDocuments={() => {
+              setSourcesOpen(true);
+              setUploadCourseId(ma_mon_hoc);
+            }}
             onPendingChange={setChatPending}
           />
         </div>
         <div id="course-study" hidden={!studyOpen}>
-          <StudyPanel key={`study-${courseId}`} courseId={courseId} />
+          <StudyPanel key={`study-${ma_mon_hoc}`} ma_mon_hoc={ma_mon_hoc} />
         </div>
       </div>
       {scheduleOpen && (
         <Suspense fallback={<p>Đang mở trợ lý lên lịch…</p>}>
           <Modal
             open
-            title={`Lên lịch học · ${course.data.name}`}
+            title={`Lên lịch học · ${course.data.ten_mon_hoc}`}
             description="Chọn tài liệu, mục tiêu và khung giờ rảnh cho môn học này."
             className="calendar-chat-modal"
             onOpenChange={(v) => {
@@ -166,7 +173,7 @@ export function CoursePage() {
             }}
           >
             <SchedulingChat
-              courseId={courseId}
+              ma_mon_hoc={ma_mon_hoc}
               courses={[course.data]}
               auth={auth}
               onPendingChange={setScheduleBusy}

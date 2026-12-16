@@ -2,6 +2,7 @@ import {
   notificationDestination,
   notificationLabel,
 } from "./notificationModel.js";
+import { normalizeStoredFields } from '../../lib/storedFieldNames.js';
 import { useEffect, useState, useRef } from "react";
 import {
   useInfiniteQuery,
@@ -12,7 +13,7 @@ import { api } from "../../lib/api.js";
 import { calendarWrite, calendarKey } from "./api.js";
 import { currentPush } from "./browserPush.js";
 export function useStudyReminders(auth) {
-  const owner = auth.user.id;
+  const owner = auth.user.ma_nguoi_dung;
   const client = useQueryClient();
   const [visible, setVisible] = useState(!document.hidden);
   const [toasts, setToasts] = useState([]);
@@ -100,11 +101,11 @@ export function useStudyReminders(auth) {
     });
     const claim = async (notification) => {
       const backgroundPush = await currentPush().catch(() => null);
-      if (notification.kind === "before" || notification.kind === "start") {
+      if (notification.kind === "before" || notification.kind === 'start') {
         try {
-          const latest = await api(`/lich-hoc/${notification.session.id}`);
+          const latest = await api(`/lich-hoc/${notification.session.ma_buoi_hoc}`);
           if (
-            latest.status !== "planned" ||
+            latest.trang_thai !== "planned" ||
             latest.version !== notification.session.version
           )
             return;
@@ -116,7 +117,7 @@ export function useStudyReminders(auth) {
         if (disposed || observed.has(notification.id)) return;
         let previous = [];
         try {
-          previous = JSON.parse(localStorage.getItem(key)) || [];
+          previous = normalizeStoredFields(JSON.parse(localStorage.getItem(key))) || [];
         } catch {
           /* unavailable */
         }
@@ -128,7 +129,7 @@ export function useStudyReminders(auth) {
             JSON.stringify([...previous, notification.id].slice(-500)),
           );
         } catch {
-          /* memory fallback */
+          /* muc_do_ghi_nho fallback */
         }
         channel?.postMessage(notification.id);
         setToasts((values) => [...values, notification].slice(-3));
@@ -141,7 +142,7 @@ export function useStudyReminders(auth) {
             const browser = new Notification(
               notificationLabel(notification.kind),
               {
-                body: notification.session.title,
+                body: notification.session.tieu_de,
                 tag: `study-${notification.id}`,
               },
             );
@@ -169,11 +170,11 @@ export function useStudyReminders(auth) {
         const due = +new Date(notification.dueAt);
         if (
           !notification.read &&
-          (notification.kind === "before" || notification.kind === "start") &&
-          notification.session.status === "planned" &&
+          (notification.kind === "before" || notification.kind === 'start') &&
+          notification.session.trang_thai === "planned" &&
           now >= due &&
           now - due <= 300000 &&
-          +new Date(notification.session.end) > now
+          +new Date(notification.session.ket_thuc_luc) > now
         )
           void claim(notification);
       }

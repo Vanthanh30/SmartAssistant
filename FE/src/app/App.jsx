@@ -1,11 +1,11 @@
 import { lazy, Suspense } from "react";
 const SessionStudyPage = lazy(() =>
-  import("../features/studyCalendar/SessionStudyPage.jsx").then((m) => ({
+  import("../features/studyCalendar/SessionClassroom.jsx").then((m) => ({
     default: m.SessionStudyPage,
   })),
 );
 const StudyCalendarPage = lazy(() =>
-  import("../features/studyCalendar/StudyCalendarPage.jsx").then((m) => ({
+  import("../features/studyCalendar/CalendarHub.jsx").then((m) => ({
     default: m.StudyCalendarPage,
   })),
 );
@@ -40,10 +40,10 @@ export function App() {
         element={<AuthForm key="register" mode="register" />}
       />
       <Route path="/login" element={<AuthForm key="login" mode="login" />} />
-      <Route element={<RequireAuth role="student" />}>
+      <Route element={<RequireAuth vai_tro="student" />}>
         <Route element={<AccountLayout role="student" />}>
           <Route
-            path="/app/study-calendar/sessions/:sessionId"
+            path="/app/study-calendar/sessions/:ma_buoi_hoc"
             element={
               <Suspense fallback={<p>Loading...</p>}>
                 <SessionStudyPage />
@@ -60,27 +60,27 @@ export function App() {
           />
           <Route path="/app/overview" element={<StudentOverviewPage />} />
           <Route path="/app/courses" element={<CoursesPage />} />
-          <Route path="/app/courses/:courseId" element={<CoursePage />} />
-          <Route path="/app/learning/:setId" element={<StudyPage />} />
+          <Route path="/app/courses/:ma_mon_hoc" element={<CoursePage />} />
+          <Route path="/app/learning/:ma_bai_on_tap" element={<StudyPage />} />
           <Route path="/app/profile" element={<ProfilePage />} />
           <Route path="/app/history" element={<HistoryPage />} />
           <Route
-            path="/app/history/:conversationId"
+            path="/app/history/:ma_hoi_thoai"
             element={<HistoryDetailPage />}
           />
         </Route>
       </Route>
-      <Route element={<RequireAuth role="admin" />}>
+      <Route element={<RequireAuth vai_tro="admin" />}>
         <Route element={<AccountLayout role="admin" />}>
           <Route path="/admin/dashboard" element={<AdminDashboard />} />
           <Route path="/admin/users" element={<AdminUsersPage />} />
           <Route
-            path="/admin/users/:userId"
+            path="/admin/users/:ma_nguoi_dung"
             element={<AdminUserDetailPage />}
           />
           <Route path="/admin/documents" element={<AdminDocumentsPage />} />
           <Route
-            path="/admin/documents/:documentId"
+            path="/admin/documents/:ma_tai_lieu"
             element={<AdminDocumentDetailPage />}
           />
         </Route>

@@ -27,9 +27,9 @@ export async function revokeOwnerSessions(config, id) {
   await rename(pending, path);
 }
 export async function revokeSession(config, actor) {
-  const path = securityPath(config, actor.user.id);
+  const path = securityPath(config, actor.user.ma_nguoi_dung);
   await mkdir(resolve(path, '..'), { recursive: true });
-  const state = await security(config, actor.user.id);
+  const state = await security(config, actor.user.ma_nguoi_dung);
   state.revoked = Object.fromEntries(
     Object.entries(state.revoked).filter(([, exp]) => exp > Date.now()),
   );

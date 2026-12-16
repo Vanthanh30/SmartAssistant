@@ -1,18 +1,18 @@
 import { tables } from '../../shared/baseRepository.js';
 
 export const summaryRepository = {
-  document(db, owner, course, id, lock = false) {
+  document(db, ma_nguoi_dung, ma_mon_hoc, id, lock = false) {
     const lockClause = lock ? ' FOR UPDATE' : '';
     return db.execute(
-      `SELECT d.* 
-       FROM tai_lieu d 
-       JOIN mon_hoc m USING(ma_mon_hoc) 
-       WHERE m.ma_nguoi_dung = ? 
-         AND d.ma_mon_hoc = ? 
-         AND d.ma_tai_lieu = ? 
-         AND d.ngay_xoa IS NULL 
-         AND d.trang_thai = 'sẵn sàng'${lockClause}`,
-      [owner, course, id],
+      `SELECT d.*
+       FROM tai_lieu d
+       JOIN mon_hoc m USING(ma_mon_hoc)
+       WHERE m.ma_nguoi_dung = ?
+         AND d.ma_mon_hoc = ?
+         AND d.ma_tai_lieu = ?
+         AND d.ngay_xoa IS NULL
+         AND d.trang_thai = 'SAN_SANG'${lockClause}`,
+      [ma_nguoi_dung, ma_mon_hoc, id],
     );
   },
 

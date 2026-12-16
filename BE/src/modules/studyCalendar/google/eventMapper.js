@@ -12,13 +12,15 @@ export function instanceId(config) {
 }
 export function ownedEvent(event, session, config) {
   const props = event?.extendedProperties?.private;
-  return props?.studyApp === instanceId(config) && props?.studySession === String(session.id);
+  return (
+    props?.studyApp === instanceId(config) && props?.studySession === String(session.ma_buoi_hoc)
+  );
 }
 export function eventPayload(session, config) {
   const overrides = [];
   if (session.sessionStatus === 'planned') {
-    if (session.reminderMinutes > 0)
-      overrides.push({ method: 'popup', minutes: session.reminderMinutes });
+    if (session.nhac_truoc_phut > 0)
+      overrides.push({ method: 'popup', minutes: session.nhac_truoc_phut });
     overrides.push({ method: 'popup', minutes: 0 });
   }
   const lessonText = session.lesson
@@ -28,23 +30,23 @@ export function eventPayload(session, config) {
       session.lesson.activities.map((a) => `${a.minutes} phút: ${a.instruction}`).join('\n') +
       '\n\n' +
       session.lesson.resources
-        .map((r) => `${r.fileName}, trang ${r.pageFrom}–${r.pageTo}`)
+        .map((r) => `${r.ten_tai_lieu}, trang ${r.trang_bat_dau}–${r.trang_ket_thuc}`)
         .join('\n')
     : '';
-  const plainGoal = ((session.goal || '') + lessonText)
+  const plainGoal = ((session.noi_dung_can_hoc || '') + lessonText)
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;');
   return {
-    summary: session.title,
-    description: `${plainGoal}\n\n${config.APP_PUBLIC_URL}/app/study-calendar${session.lesson ? `/sessions/${session.id}` : ''}`,
-    start: { dateTime: new Date(session.start).toISOString(), timeZone: 'Asia/Ho_Chi_Minh' },
-    end: { dateTime: new Date(session.end).toISOString(), timeZone: 'Asia/Ho_Chi_Minh' },
+    summary: session.tieu_de,
+    description: `${plainGoal}\n\n${config.APP_PUBLIC_URL}/app/study-calendar${session.lesson ? `/sessions/${session.ma_buoi_hoc}` : ''}`,
+    start: { dateTime: new Date(session.bat_dau_luc).toISOString(), timeZone: 'Asia/Ho_Chi_Minh' },
+    end: { dateTime: new Date(session.ket_thuc_luc).toISOString(), timeZone: 'Asia/Ho_Chi_Minh' },
     reminders: { useDefault: false, overrides },
     extendedProperties: {
       private: {
         studyApp: instanceId(config),
-        studySession: String(session.id),
+        studySession: String(session.ma_buoi_hoc),
         studyRevision: String(session.version),
       },
     },

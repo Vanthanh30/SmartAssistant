@@ -9,7 +9,7 @@ export function assertDeletableSession(row, version) {
     throw new AppError(409, 'STALE_SESSION', 'Buổi học đã thay đổi. Tải lại lịch trước khi xóa.');
 }
 
-export async function deleteCancelledSession(db, owner, row, version) {
+export async function deleteCancelledSession(db, ma_nguoi_dung, row, version) {
   assertDeletableSession(row, version);
   const id = String(row.ma_buoi_hoc),
     conditions = json(row.dieu_kien_hoc) || {};
@@ -17,7 +17,7 @@ export async function deleteCancelledSession(db, owner, row, version) {
     if (conditions[key]) delete conditions[key][id];
   if (conditions.notifications) {
     conditions.notifications.items = (conditions.notifications.items || []).filter(
-      (n) => n.session?.id !== id,
+      (n) => n.session?.ma_buoi_hoc !== id,
     );
     if (conditions.notifications.sessions) delete conditions.notifications.sessions[id];
   }
@@ -27,11 +27,11 @@ export async function deleteCancelledSession(db, owner, row, version) {
 
   await tables.plans.update(
     db,
-    { ma_ke_hoach: row.ma_ke_hoach, ma_nguoi_dung: owner },
+    { ma_ke_hoach: row.ma_ke_hoach, ma_nguoi_dung: ma_nguoi_dung },
     { dieu_kien_hoc: JSON.stringify(conditions) },
   );
 
-  const [result] = await sessionRepository.deleteCancelledSession(db, id, owner);
+  const [result] = await sessionRepository.deleteCancelledSession(db, id, ma_nguoi_dung);
   if (result.affectedRows !== 1)
     throw new AppError(409, 'SESSION_DELETE_CONFLICT', 'Buổi học đã thay đổi. Tải lại lịch.');
   return { id, deleted: true };

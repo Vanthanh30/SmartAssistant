@@ -20,36 +20,36 @@ export function documentRoutes(pool, auth, config, services = {}) {
   const limit = services.studentLimit || studentRateLimit();
   const upload = pdfUpload(config);
   router.get(
-    '/courses/:courseId/documents',
-    params('courseId'),
+    '/courses/:ma_mon_hoc/documents',
+    params('ma_mon_hoc'),
     validate(pageInput, 'query', 'filters'),
     controller.list,
   );
   router.post(
-    '/courses/:courseId/documents',
+    '/courses/:ma_mon_hoc/documents',
     ...mutate,
     limit,
-    params('courseId'),
+    params('ma_mon_hoc'),
     upload,
     controller.upload,
   );
   router.post(
-    '/courses/:courseId/documents/restore-index',
+    '/courses/:ma_mon_hoc/documents/restore-index',
     ...mutate,
-    params('courseId'),
+    params('ma_mon_hoc'),
     controller.restoreIndex,
   );
-  router.get('/documents/:documentId', params('documentId'), controller.get);
+  router.get('/documents/:ma_tai_lieu', params('ma_tai_lieu'), controller.get);
   router.post(
-    '/documents/:documentId/process',
+    '/documents/:ma_tai_lieu/process',
     ...mutate,
-    params('documentId'),
+    params('ma_tai_lieu'),
     controller.process,
   );
-  router.get('/documents/:documentId/content', params('documentId'), controller.content);
-  router.delete('/documents/:documentId', ...mutate, params('documentId'), controller.remove);
+  router.get('/documents/:ma_tai_lieu/content', params('ma_tai_lieu'), controller.content);
+  router.delete('/documents/:ma_tai_lieu', ...mutate, params('ma_tai_lieu'), controller.remove);
   router.get(
-    '/documents/:documentId/chunks/:chunkId',
+    '/documents/:ma_tai_lieu/chunks/:ma_doan_tai_lieu',
     validate(schemas.chunkParams, 'params', 'ids'),
     controller.chunk,
   );

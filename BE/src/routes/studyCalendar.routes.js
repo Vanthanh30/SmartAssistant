@@ -22,67 +22,100 @@ export function studyCalendarRoutes(pool, auth, config, services = {}) {
   const limit = services.studentLimit || studentRateLimit();
   router.use(['/lich-hoc', '/ket-noi/google', '/thong-bao-hoc'], express.json({ limit: '256kb' }));
   router.get('/lich-hoc', validate(schema.listInput, 'query', 'filters'), controller.list);
-  router.get('/lich-hoc/qua-han', validate(schema.overdueInput, 'query', 'filters'), controller.overdue);
-  router.post('/lich-hoc/:id/xac-nhan-da-hoc', ...mutate, params('id'), body(schema.revision), controller.attended);
-  router.post('/lich-hoc/:id/bo-qua', ...mutate, params('id'), body(schema.revision), controller.missed);
+  router.get(
+    '/lich-hoc/qua-han',
+    validate(schema.overdueInput, 'query', 'filters'),
+    controller.overdue,
+  );
+  router.post(
+    '/lich-hoc/:ma_buoi_hoc/xac-nhan-da-hoc',
+    ...mutate,
+    params('ma_buoi_hoc'),
+    body(schema.revision),
+    controller.attended,
+  );
+  router.post(
+    '/lich-hoc/:ma_buoi_hoc/bo-qua',
+    ...mutate,
+    params('ma_buoi_hoc'),
+    body(schema.revision),
+    controller.missed,
+  );
   router.get('/lich-hoc/can-dong-bo', controller.syncCandidates);
+  router.post(
+    '/lich-hoc/kiem-tra-khung-gio',
+    ...mutate,
+    body(schemas.plan),
+    controller.checkAvailability,
+  );
   router.post('/lich-hoc/goi-y', ...mutate, body(schemas.plan), controller.propose);
   router.post('/lich-hoc/xac-nhan', ...mutate, body(schemas.confirmPlan), controller.confirm);
   router.post('/lich-hoc', ...mutate, body(schemas.session), controller.create);
   router.post(
-    '/lich-hoc/:id/goi-y-doi-gio',
+    '/lich-hoc/:ma_buoi_hoc/goi-y-doi-gio',
     ...mutate,
-    params('id'),
+    params('ma_buoi_hoc'),
     body(schemas.moveSession),
     controller.move,
   );
-  router.get('/lich-hoc/:id', params('id'), controller.detail);
+  router.get('/lich-hoc/:ma_buoi_hoc', params('ma_buoi_hoc'), controller.detail);
   router.post(
-    '/lich-hoc/:id/hoi-thoai',
+    '/lich-hoc/:ma_buoi_hoc/hoi-thoai',
     ...mutate,
     limit,
-    params('id'),
+    params('ma_buoi_hoc'),
     body(schema.sessionConversationInput),
     controller.conversation,
   );
-  router.delete('/lich-hoc/:id', ...mutate, params('id'), body(schema.revision), controller.remove);
-  router.patch(
-    '/lich-hoc/:id',
+  router.delete(
+    '/lich-hoc/:ma_buoi_hoc',
     ...mutate,
-    params('id'),
+    params('ma_buoi_hoc'),
+    body(schema.revision),
+    controller.remove,
+  );
+  router.patch(
+    '/lich-hoc/:ma_buoi_hoc',
+    ...mutate,
+    params('ma_buoi_hoc'),
     body(schemas.patchSession),
     controller.patch,
   );
   router.post(
-    '/lich-hoc/:id/hoan-thanh',
+    '/lich-hoc/:ma_buoi_hoc/hoan-thanh',
     ...mutate,
-    params('id'),
+    params('ma_buoi_hoc'),
     body(schema.revision),
     controller.complete,
   );
   router.post(
-    '/lich-hoc/:id/huy',
+    '/lich-hoc/:ma_buoi_hoc/huy',
     ...mutate,
-    params('id'),
+    params('ma_buoi_hoc'),
     body(schema.revision),
     controller.cancel,
   );
   router.post(
-    '/lich-hoc/:id/thu-dong-bo',
+    '/lich-hoc/:ma_buoi_hoc/thu-dong-bo',
     ...mutate,
     calendarSyncRateLimit(),
-    params('id'),
+    params('ma_buoi_hoc'),
     body(schema.retryInput),
     controller.retry,
   );
   router.post(
-    '/lich-hoc/:id/ngung-dong-bo',
+    '/lich-hoc/:ma_buoi_hoc/ngung-dong-bo',
     ...mutate,
-    params('id'),
+    params('ma_buoi_hoc'),
     body(schema.revision),
     controller.stopSync,
   );
-  router.post('/lich-hoc/:id/mo-google', ...mutate, params('id'), controller.googleEvent);
+  router.post(
+    '/lich-hoc/:ma_buoi_hoc/mo-google',
+    ...mutate,
+    params('ma_buoi_hoc'),
+    controller.googleEvent,
+  );
   router.get('/ket-noi/google', controller.googleStatus);
   router.post('/ket-noi/google/bat-dau', ...mutate, limit, controller.googleBegin);
   router.get(
@@ -97,7 +130,7 @@ export function studyCalendarRoutes(pool, auth, config, services = {}) {
     }),
   );
   router.post('/thong-bao-hoc/push', ...mutate, body(schema.pushInput), async (req, res) =>
-    res.json({ data: await pushSubscription(pool, req.auth.user.id, req.input) }),
+    res.json({ data: await pushSubscription(pool, req.auth.user.ma_nguoi_dung, req.input) }),
   );
   router.get(
     '/thong-bao-hoc',

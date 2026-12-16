@@ -6,7 +6,7 @@ import { learningPolicy } from '../learning/policy.js';
 export function studyCalendarRequestSchemas(config = {}) {
   const studyScope = z
     .object({
-      documentIds: z
+      danh_sach_ma_tai_lieu: z
         .array(id)
         .min(1)
         .max(learningPolicy(config).maxDocuments)
@@ -30,13 +30,16 @@ export function studyCalendarRequestSchemas(config = {}) {
     .refine((value) => Boolean(value.unitIds) === Boolean(value.outlineFingerprint), {
       message: 'Chọn lại các phần kiến thức hợp lệ.',
     })
-    .refine((value) => !value.pageRange || (value.documentIds.length === 1 && !value.unitIds), {
-      message: 'Khoảng trang chỉ áp dụng cho một tài liệu, không đồng thời chọn phần kiến thức.',
-    });
+    .refine(
+      (value) => !value.pageRange || (value.danh_sach_ma_tai_lieu.length === 1 && !value.unitIds),
+      {
+        message: 'Khoảng trang chỉ áp dụng cho một tài liệu, không đồng thời chọn phần kiến thức.',
+      },
+    );
   const scope = {
-    documentId: id,
-    pageFrom: z.number().int().positive(),
-    pageTo: z.number().int().positive(),
+    ma_tai_lieu: id,
+    trang_bat_dau: z.number().int().positive(),
+    trang_ket_thuc: z.number().int().positive(),
   };
   const session = oldCalendar.sessionInput
     .safeExtend({
@@ -44,7 +47,7 @@ export function studyCalendarRequestSchemas(config = {}) {
       lesson: lessonSchema.optional(),
       studyScope: studyScope.optional(),
     })
-    .refine((value) => !value.studyScope || Boolean(value.courseId), {
+    .refine((value) => !value.studyScope || Boolean(value.ma_mon_hoc), {
       message: 'Chọn môn học cho các tài liệu đã chọn.',
     });
   const plan = oldCalendar.planInput
@@ -56,7 +59,7 @@ export function studyCalendarRequestSchemas(config = {}) {
           oldCalendar.planInput.shape.goals.element
             .safeExtend({
               ...scope,
-              documentIds: studyScope.shape.documentIds.optional(),
+              danh_sach_ma_tai_lieu: studyScope.shape.danh_sach_ma_tai_lieu.optional(),
               outlineFingerprint: studyScope.shape.outlineFingerprint,
               unitIds: studyScope.shape.unitIds,
               pageRange: studyScope.shape.pageRange,
@@ -64,8 +67,8 @@ export function studyCalendarRequestSchemas(config = {}) {
             .refine(
               (value) =>
                 Boolean(value.unitIds) === Boolean(value.outlineFingerprint) &&
-                (!value.unitIds || Boolean(value.documentIds?.length)) &&
-                (!value.pageRange || (value.documentIds?.length === 1 && !value.unitIds)),
+                (!value.unitIds || Boolean(value.danh_sach_ma_tai_lieu?.length)) &&
+                (!value.pageRange || (value.danh_sach_ma_tai_lieu?.length === 1 && !value.unitIds)),
               {
                 message: 'Phạm vi kiến thức cần tài liệu và mã cấu trúc nguồn.',
               },

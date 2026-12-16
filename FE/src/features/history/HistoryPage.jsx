@@ -16,21 +16,18 @@ import { StatusPanel } from "../../components/StatusPanel.jsx";
 import { EmptyState } from "../../components/EmptyState.jsx";
 import { Input } from "../../components/ui/Input.jsx";
 import { Button } from "../../components/ui/Button.jsx";
+import { useResettableState } from "../../lib/useResettableState.js";
 
 export function HistoryPage() {
   const { data: auth } = useAuth();
   const client = useQueryClient();
   const [params, setParams] = useSearchParams();
   const [notice, setNotice] = useState("");
-  const courseId = params.get("courseId") || "";
+  const ma_mon_hoc = params.get("ma_mon_hoc") || "";
   const qParam = params.get("q") || "";
-  const [searchInput, setSearchInput] = useState(qParam);
+  const [searchInput, setSearchInput] = useResettableState(qParam, qParam);
   const [editingId, setEditingId] = useState(null);
   const [editingTitle, setEditingTitle] = useState("");
-
-  useEffect(() => {
-    setSearchInput(qParam);
-  }, [qParam]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -53,15 +50,15 @@ export function HistoryPage() {
   const pageText = params.get("page") || "1";
   const page = Number(pageText);
   const valid =
-    (!courseId || /^[1-9][0-9]{0,19}$/.test(courseId)) &&
+    (!ma_mon_hoc || /^[1-9][0-9]{0,19}$/.test(ma_mon_hoc)) &&
     /^\d+$/.test(pageText) &&
     Number.isInteger(page) &&
     page >= 1 &&
     page <= 1000000;
-  const filters = { courseId, q: qParam, page, pageSize: 20 };
+  const filters = { ma_mon_hoc, q: qParam, page, pageSize: 20 };
 
   const courses = useInfiniteQuery({
-    queryKey: ["history", "courses", auth.user.id],
+    queryKey: ["history", "courses", auth.user.ma_nguoi_dung],
     initialPageParam: 1,
     retry: false,
     queryFn: ({ signal, pageParam }) =>
@@ -73,28 +70,28 @@ export function HistoryPage() {
   });
 
   const history = useQuery({
-    queryKey: ["history", "list", auth.user.id, filters],
+    queryKey: ["history", "list", auth.user.ma_nguoi_dung, filters],
     enabled: valid,
     retry: false,
     queryFn: ({ signal }) => listHistory(filters, signal),
   });
 
   const rename = useMutation({
-    mutationFn: ({ id, title }) =>
+    mutationFn: ({ ma_hoi_thoai: id, tieu_de: title }) =>
       renameConversation(id, title, auth.csrfToken),
     onSuccess: () => {
       setEditingId(null);
       setEditingTitle("");
       setNotice("Đã đổi tên hội thoại.");
-      client.invalidateQueries({ queryKey: ["history", "list", auth.user.id] });
-      client.invalidateQueries({ queryKey: ["chat-recent-list", auth.user.id] });
+      client.invalidateQueries({ queryKey: ["history", "list", auth.user.ma_nguoi_dung] });
+      client.invalidateQueries({ queryKey: ["chat-recent-list", auth.user.ma_nguoi_dung] });
     },
   });
 
   const options = [
     ...new Map(
       (courses.data?.pages.flatMap((group) => group.data) ?? []).map(
-        (course) => [course.id, course],
+        (course) => [course.ma_mon_hoc, course],
       ),
     ).values(),
   ];
@@ -119,8 +116,8 @@ export function HistoryPage() {
     setNotice("");
     setParams((previous) => {
       const next = new URLSearchParams(previous);
-      if (value) next.set("courseId", value);
-      else next.delete("courseId");
+      if (value) next.set("ma_mon_hoc", value);
+      else next.delete("ma_mon_hoc");
       next.delete("page");
       return next;
     });
@@ -161,19 +158,19 @@ export function HistoryPage() {
           <label htmlFor="history-course">Môn học</label>
           <select
             id="history-course"
-            value={courseId}
+            value={ma_mon_hoc}
             onChange={(event) => filter(event.target.value)}
           >
             <option value="">Tất cả môn học</option>
-            {courseId &&
-              !options.some((course) => course.id === courseId) && (
-                <option value={courseId}>
-                  {history.data?.data[0]?.courseName || "Môn học đã chọn"}
+            {ma_mon_hoc &&
+              !options.some((course) => course.ma_mon_hoc === ma_mon_hoc) && (
+                <option value={ma_mon_hoc}>
+                  {history.data?.data[0]?.ten_mon_hoc || "Môn học đã chọn"}
                 </option>
               )}
             {options.map((course) => (
-              <option key={course.id} value={course.id}>
-                {course.name}
+              <option key={course.ma_mon_hoc} value={course.ma_mon_hoc}>
+                {course.ten_mon_hoc}
               </option>
             ))}
           </select>
@@ -221,17 +218,17 @@ export function HistoryPage() {
           {!history.data.data.length ? (
             <EmptyState
               title={
-                qParam || courseId
+                qParam || ma_mon_hoc
                   ? "Không tìm thấy hội thoại phù hợp"
                   : "Chưa có hội thoại"
               }
             >
               <p>
-                {qParam || courseId
+                {qParam || ma_mon_hoc
                   ? "Hãy thử từ khóa khác hoặc bỏ lọc môn học để xem toàn bộ."
                   : "Mở môn học, thêm PDF và đặt câu hỏi để bắt đầu."}
               </p>
-              {qParam || courseId ? (
+              {qParam || ma_mon_hoc ? (
                 <Button onClick={() => setParams({})}>Xóa bộ lọc</Button>
               ) : (
                 <Link to="/app/courses">Môn học của tôi</Link>
@@ -240,9 +237,9 @@ export function HistoryPage() {
           ) : (
             <ul className="history-list">
               {history.data.data.map((conversation) => {
-                const isEditing = editingId === conversation.id;
+                const isEditing = editingId === conversation.ma_hoi_thoai;
                 return (
-                  <li key={conversation.id}>
+                  <li key={conversation.ma_hoi_thoai}>
                     <div className="history-item-main">
                       {isEditing ? (
                         <form
@@ -251,8 +248,8 @@ export function HistoryPage() {
                             e.preventDefault();
                             if (!editingTitle.trim() || rename.isPending) return;
                             rename.mutate({
-                              id: conversation.id,
-                              title: editingTitle.trim(),
+                              ma_hoi_thoai: conversation.ma_hoi_thoai,
+                              tieu_de: editingTitle.trim(),
                             });
                           }}
                         >
@@ -282,19 +279,19 @@ export function HistoryPage() {
                         </form>
                       ) : (
                         <h2>
-                          <Link to={`/app/history/${conversation.id}`}>
-                            {conversation.title}
+                          <Link to={`/app/history/${conversation.ma_hoi_thoai}`}>
+                            {conversation.tieu_de}
                           </Link>
                         </h2>
                       )}
                       <p>
-                        {conversation.courseName} · {conversation.messageCount}{" "}
+                        {conversation.ten_mon_hoc} · {conversation.messageCount}{" "}
                         tin nhắn
                       </p>
                       <p>
                         Cập nhật{" "}
-                        <time dateTime={conversation.updatedAt}>
-                          {new Date(conversation.updatedAt).toLocaleString(
+                        <time dateTime={conversation.ngay_cap_nhat}>
+                          {new Date(conversation.ngay_cap_nhat).toLocaleString(
                             "vi-VN",
                           )}
                         </time>
@@ -304,8 +301,8 @@ export function HistoryPage() {
                       {!isEditing && (
                         <Button
                           onClick={() => {
-                            setEditingId(conversation.id);
-                            setEditingTitle(conversation.title || "");
+                            setEditingId(conversation.ma_hoi_thoai);
+                            setEditingTitle(conversation.tieu_de || "");
                             setNotice("");
                           }}
                         >
@@ -313,7 +310,7 @@ export function HistoryPage() {
                         </Button>
                       )}
                       <Link
-                        to={`/app/courses/${conversation.courseId}?conversation=${conversation.id}`}
+                        to={`/app/courses/${conversation.ma_mon_hoc}?conversation=${conversation.ma_hoi_thoai}`}
                       >
                         Tiếp tục hỏi
                       </Link>

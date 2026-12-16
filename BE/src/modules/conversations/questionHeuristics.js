@@ -19,7 +19,10 @@ export function isDocumentSummary(question = '') {
 }
 
 export function regenerateSummary(question = '') {
-  return isDocumentSummary(question) && /tom tat\s+lai|tao lai\s+(?:ban\s+)?tom tat/iu.test(fold(question));
+  return (
+    isDocumentSummary(question) &&
+    /tom tat\s+lai|tao lai\s+(?:ban\s+)?tom tat/iu.test(fold(question))
+  );
 }
 
 export function resolveFollowup(question = '', history = []) {
@@ -35,31 +38,59 @@ export function resolveFollowup(question = '', history = []) {
 }
 
 function isShortExerciseRequest(question = '') {
-  const text = fold(question).trim().replace(/[.!?]+$/u, '').replace(/\s+/gu, ' ');
-  return /^(?:(?:hay|vui long) )?(?:giai(?: tiep| chi tiet)?|tinh|lam)(?: giup| ho)?(?: (?:toi|minh|em))?(?: di| nhe| a)?$/u.test(text)
-    || /^(?:cho|dua) (?:loi giai|dap an)(?: di| nhe)?$/u.test(text);
+  const text = fold(question)
+    .trim()
+    .replace(/[.!?]+$/u, '')
+    .replace(/\s+/gu, ' ');
+  return (
+    /^(?:(?:hay|vui long) )?(?:giai(?: tiep| chi tiet)?|tinh|lam)(?: giup| ho)?(?: (?:toi|minh|em))?(?: di| nhe| a)?$/u.test(
+      text,
+    ) || /^(?:cho|dua) (?:loi giai|dap an)(?: di| nhe)?$/u.test(text)
+  );
 }
 
 export function isExerciseRequest(question = '') {
   const text = fold(question);
-  return isShortExerciseRequest(question)
-    || /\b(?:giai\s+(?:(?:giup|ho)\s+)?(?:bai|vi du)|loi giai|giai chi tiet|tinh\s+(?:giup|ho)|lam\s+bai|dap an\s+(?:bai|vi du))\b/u.test(text)
-    || (/^tinh\b/u.test(text) && /\d/u.test(text));
+  return (
+    isShortExerciseRequest(question) ||
+    /\b(?:giai\s+(?:(?:giup|ho)\s+)?(?:bai|vi du)|loi giai|giai chi tiet|tinh\s+(?:giup|ho)|lam\s+bai|dap an\s+(?:bai|vi du))\b/u.test(
+      text,
+    ) ||
+    (/^tinh\b/u.test(text) && /\d/u.test(text))
+  );
 }
 
 export function resolveExerciseReference(question = '', history = []) {
   const text = fold(question);
   const implicit = isShortExerciseRequest(question);
-  if (!isExerciseRequest(question) || (!implicit && !/\b(?:tren|vua|do|nay|vua roi|ban dua|da neu|(?:vi du|bai(?: tap)?)\s+(?:(?:thu|so)\s+)?\d+)\b/u.test(text))) return null;
+  if (
+    !isExerciseRequest(question) ||
+    (!implicit &&
+      !/\b(?:tren|vua|do|nay|vua roi|ban dua|da neu|(?:vi du|bai(?: tap)?)\s+(?:(?:thu|so)\s+)?\d+)\b/u.test(
+        text,
+      ))
+  )
+    return null;
   if (/[:\n].*\d.*[=°]|\b(?:cho|biet|tha)\b.*\d/u.test(text)) return null;
-  const previous = [...history].reverse().find(turn => turn.role === 'assistant'
-    && typeof turn.content === 'string'
-    && /\b(?:vi du|bai tap|de bai)\b/u.test(fold(turn.content))
-    && !/chua ro noi dung|vui long cung cap.*de bai|chua co de bai/u.test(fold(turn.content)));
-  if (!previous) return { query: question, needsClarification: true,
-    clarification: 'Mình chưa thấy đề bài hoặc ví dụ được nhắc tới trong hội thoại này. Bạn gửi đề bài cần giải nhé.' };
+  const previous = [...history]
+    .reverse()
+    .find(
+      (turn) =>
+        turn.role === 'assistant' &&
+        typeof turn.content === 'string' &&
+        /\b(?:vi du|bai tap|de bai)\b/u.test(fold(turn.content)) &&
+        !/chua ro noi dung|vui long cung cap.*de bai|chua co de bai/u.test(fold(turn.content)),
+    );
+  if (!previous)
+    return {
+      query: question,
+      needsClarification: true,
+      clarification:
+        'Mình chưa thấy đề bài hoặc ví dụ được nhắc tới trong hội thoại này. Bạn gửi đề bài cần giải nhé.',
+    };
   const headings = [...previous.content.matchAll(/(?:^|\n|[.!?:]\s+)\d+[.)]\s+([^:\n]{4,160})/gu)]
-    .map(match => match[1].trim()).slice(0, 4);
+    .map((match) => match[1].trim())
+    .slice(0, 4);
   const topic = headings.length ? headings.join('; ') : previous.content.slice(0, 350);
   return {
     query: `${implicit ? 'Giải bài tập vừa nêu' : question}\nNội dung bài tập đang trao đổi: ${topic}`,
@@ -69,13 +100,13 @@ export function resolveExerciseReference(question = '', history = []) {
 }
 
 export const clarificationAnswer = (message) => ({
-  status: 'insufficient_context',
-  answer:
+  trang_thai: 'insufficient_context',
+  noi_dung_tra_loi:
     message ||
     'Bạn muốn hỏi về khái niệm hoặc đối tượng nào trong tài liệu? Vui lòng nêu rõ tên để mình tra cứu đúng nguồn.',
   sources: [],
   model: null,
-  verification: 'không đủ ngữ cảnh',
+  ket_qua_kiem_chung: 'không đủ ngữ cảnh',
 });
 
 export function isCasualQuestion(question = '') {

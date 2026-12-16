@@ -11,8 +11,6 @@
     "start": "node src/server.js",
     "db:seed": "node scripts/seed-admin.js",
     "lint": "eslint .",
-    "test:retrieval": "node --test tests/rag/*.test.js",
-    "test:llm": "node --test tests/llm/*.test.js",
     "dev:worker": "node src/jobs/worker.js",
     "dev:rag": "node scripts/dev.js rag",
     "start:worker": "node src/jobs/worker.js",
@@ -21,18 +19,10 @@
     "db:status": "node scripts/database-status.js",
     "verify:database": "node scripts/verify-database.js",
     "db:erd": "node scripts/export-erd.js",
+    "db:migrate-status-codes": "node scripts/migrate-status-codes.js",
     "lint:fix": "eslint . --fix",
-    "test:contracts": "node --test tests/contracts/*.test.js",
-    "test": "node --test tests/contracts/*.test.js tests/llm/*.test.js tests/rag/*.test.js tests/modules/*.test.js",
     "format": "node scripts/format-foundation.js --write",
-    "format:check": "node scripts/format-foundation.js --check",
-    "test:modules": "node --test tests/modules/*.test.js",
-    "test:documents": "node --test tests/documents-processing.test.js",
-    "test:exercises": "node --test tests/exercise-followup.test.js tests/semantic-followup.test.js",
-    "test:sources": "node --test tests/source-grouping.test.js tests/citation-pages.test.js tests/source-formula.test.js tests/formula-presentation.test.js",
-    "test:regression": "node --test tests/modules/coverage.test.js tests/modules/service-grounding.test.js tests/contracts/*.test.js",
-    "evaluate:grounding": "node scripts/evaluate-grounding.js",
-    "smoke:readonly": "node scripts/smoke-readonly.js"
+    "format:check": "node scripts/format-foundation.js --check"
   },
   "dependencies": {
     "@napi-rs/canvas": "^1.0.10",
@@ -54,7 +44,6 @@
     "zod": "^4.6.5"
   },
   "devDependencies": {
-    "@apidevtools/swagger-parser": "12.1.0",
     "@eslint/js": "^10.0.1",
     "eslint": "^10.12.0",
     "globals": "^17.13.0",

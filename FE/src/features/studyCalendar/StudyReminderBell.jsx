@@ -1,5 +1,5 @@
 import "./notifications.css";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   AlertCircle,
@@ -27,7 +27,7 @@ import {
 } from "./browserPush.js";
 
 function KindBadge({ kind }) {
-  if (kind === "start") {
+  if (kind === 'start') {
     return (
       <span className="notification-avatar-badge is-start" aria-hidden="true">
         <BellRing size={11} />
@@ -66,8 +66,8 @@ function KindBadge({ kind }) {
 }
 
 function NotificationMessage({ row }) {
-  const title = row.title || row.session.title;
-  const sessionWhen = friendlySessionTime(row.session.start);
+  const title = row.tieu_de || row.session.tieu_de;
+  const sessionWhen = friendlySessionTime(row.session.bat_dau_luc);
   if (row.kind === "before") {
     return (
       <p className="notification-text">
@@ -76,7 +76,7 @@ function NotificationMessage({ row }) {
       </p>
     );
   }
-  if (row.kind === "start") {
+  if (row.kind === 'start') {
     return (
       <p className="notification-text">
         Đã đến giờ học <strong>{title}</strong> ({sessionWhen}) — bấm để vào học
@@ -111,7 +111,7 @@ function NotificationMessage({ row }) {
 function deduplicateBySession(rows, isUnreadFn) {
   const bySession = new Map();
   for (const row of rows) {
-    const sid = row.session?.id ? String(row.session.id) : row.id;
+    const sid = row.session?.ma_buoi_hoc ? String(row.session.ma_buoi_hoc) : row.id;
     const existing = bySession.get(sid);
     if (!existing) {
       bySession.set(sid, {
@@ -160,11 +160,15 @@ export function StudyReminderBell({ auth }) {
     setOpen((v) => !v);
   };
 
-  useEffect(() => {
-    if (!open) return;
+  const markReadOnOpen = useEffectEvent(() => {
     if (unread > 0 && !mark.isPending) {
       mark.mutate(null);
     }
+  });
+
+  useEffect(() => {
+    if (!open) return;
+    markReadOnOpen();
     void currentPush()
       .then((s) => {
         setPushEnabled(Boolean(s));
@@ -195,13 +199,13 @@ export function StudyReminderBell({ auth }) {
 
   const visit = (row) => {
     if (!row.read) mark.mutate(row.id);
-    const sid = row.session?.id ? String(row.session.id) : null;
+    const sid = row.session?.ma_buoi_hoc ? String(row.session.ma_buoi_hoc) : null;
     setRecentUnreadIds((prev) => {
       const next = new Set(prev);
       next.delete(row.id);
       if (sid) {
         for (const r of rawRows) {
-          if (String(r.session?.id) === sid) next.delete(r.id);
+          if (String(r.session?.ma_buoi_hoc) === sid) next.delete(r.id);
         }
       }
       return next;
@@ -246,7 +250,7 @@ export function StudyReminderBell({ auth }) {
 
   const renderItem = (row) => {
     const unreadState = row.hasAnyUnread;
-    const courseName = row.session?.courseName;
+    const ten_mon_hoc = row.session?.ten_mon_hoc;
     return (
       <Link
         key={row.id}
@@ -259,8 +263,8 @@ export function StudyReminderBell({ auth }) {
           <KindBadge kind={row.kind} />
         </div>
         <div className="notification-content">
-          {courseName && (
-            <span className="notification-course">{courseName}</span>
+          {ten_mon_hoc && (
+            <span className="notification-course">{ten_mon_hoc}</span>
           )}
           <NotificationMessage row={row} />
           <span className="notification-meta">{relativeTime(row.dueAt)}</span>
@@ -451,7 +455,7 @@ export function StudyReminderBell({ auth }) {
         {toasts.map((row) => (
           <div className="study-reminder-toast" key={row.id}>
             <strong>{notificationLabel(row.kind)}</strong>
-            <p>{row.session.title}</p>
+            <p>{row.session.tieu_de}</p>
             <div className="actions">
               <Link
                 to={notificationDestination(row)}

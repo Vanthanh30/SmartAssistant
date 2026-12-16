@@ -13,9 +13,9 @@ export function outlineScopePayload(outline, selectedIds) {
 export function outlineSourceLabel(node, documents) {
   const pages = new Map();
   for (const origin of node.origins || node.children?.flatMap((child) => child.origins) || []) {
-    if (!pages.has(origin.documentId)) pages.set(origin.documentId, new Set());
-    for (let page = origin.pageFrom; page <= origin.pageTo; page++)
-      pages.get(origin.documentId).add(page);
+    if (!pages.has(origin.ma_tai_lieu)) pages.set(origin.ma_tai_lieu, new Set());
+    for (let page = origin.trang_bat_dau; page <= origin.trang_ket_thuc; page++)
+      pages.get(origin.ma_tai_lieu).add(page);
   }
   return [...pages]
     .map(([id, values]) => {
@@ -27,7 +27,7 @@ export function outlineSourceLabel(node, documents) {
         else ranges.push([page, page]);
       }
       const label = ranges.map(([from, to]) => (from === to ? from : `${from}–${to}`)).join(', ');
-      return `${documents.find((doc) => doc.id === id)?.fileName || 'Tài liệu'} · tr. ${label}`;
+      return `${documents.find((doc) => doc.ma_tai_lieu === id)?.ten_tai_lieu || 'Tài liệu'} · tr. ${label}`;
     })
     .join('\n');
 }

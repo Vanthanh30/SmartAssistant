@@ -1,7 +1,7 @@
 import { FileCheck2 } from "lucide-react";
 
-export function DocumentScope({ documentIds, onChange, disabled }) {
-  const all = documentIds === null;
+export function DocumentScope({ danh_sach_ma_tai_lieu, onChange, disabled }) {
+  const all = danh_sach_ma_tai_lieu === null;
   return (
     <div className="chat-scope-pill-bar">
       <span className="chat-scope-pill">
@@ -11,8 +11,8 @@ export function DocumentScope({ documentIds, onChange, disabled }) {
           <strong>
             {all
               ? "Tất cả PDF sẵn sàng"
-              : documentIds.length > 0
-                ? `${documentIds.length} tài liệu đã chọn`
+              : danh_sach_ma_tai_lieu.length > 0
+                ? `${danh_sach_ma_tai_lieu.length} tài liệu đã chọn`
                 : "Chưa chọn tài liệu"}
           </strong>
         </span>

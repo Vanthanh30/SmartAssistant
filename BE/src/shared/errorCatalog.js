@@ -3,17 +3,20 @@ export const ERROR_CATALOG = {
   PDF_FILE_UNAVAILABLE: 'Không thể đọc file PDF.',
   INVALID_RANGE: 'Khoảng byte không hợp lệ.',
   CLOUDINARY_NOT_CONFIGURED: 'Cần cấu hình Cloudinary.',
-  CLOUDINARY_UPLOAD_FAILED: 'Không thể lưu file lên Cloudinary. Hệ thống sẽ thử lại trong giới hạn.',
+  CLOUDINARY_UPLOAD_FAILED:
+    'Không thể lưu file lên Cloudinary. Hệ thống sẽ thử lại trong giới hạn.',
   CLOUDINARY_DELETE_FAILED: 'Chưa xóa được bản Cloudinary.',
   CLOUD_DOWNLOAD_BUSY: 'Kho đám mây đang bận. Hãy thử lại.',
   CLOUD_FILE_UNAVAILABLE: 'Bản Cloudinary chưa sẵn sàng.',
-  CLOUDINARY_DOWNLOAD_FAILED: 'Không đọc được file Cloudinary hợp lệ; không dùng bản local thay thế.',
+  CLOUDINARY_DOWNLOAD_FAILED:
+    'Không đọc được file Cloudinary hợp lệ; không dùng bản local thay thế.',
   LLM_INVALID_IMAGE: 'Ảnh nguồn chưa hợp lệ.',
   LLM_QUOTA_EXCEEDED: 'Trợ lý AI đã đạt hạn mức sử dụng. Vui lòng thử lại sau.',
   LLM_RATE_LIMITED: 'Trợ lý AI đang nhận nhiều yêu cầu. Vui lòng thử lại sau.',
   LLM_AUTH_FAILED: 'Kết nối trợ lý AI chưa được cấu hình hợp lệ. Vui lòng liên hệ quản trị viên.',
   LLM_MODEL_UNAVAILABLE: 'Mô hình AI đang cấu hình chưa khả dụng. Vui lòng liên hệ quản trị viên.',
-  LLM_PROVIDER_ERROR: 'Dịch vụ AI tạm thời chưa khả dụng hoặc đang quá tải (503). Vui lòng thử lại sau.',
+  LLM_PROVIDER_ERROR:
+    'Dịch vụ AI tạm thời chưa khả dụng hoặc đang quá tải (503). Vui lòng thử lại sau.',
   LLM_INVALID_OPERATION: 'Thao tác AI không hợp lệ.',
   LLM_TIMEOUT: 'Trợ lý AI đã hết thời gian xử lý.',
   LLM_UNAVAILABLE: 'LLM hết thời gian hoặc không thể kết nối.',
@@ -123,8 +126,10 @@ export const ERROR_CATALOG = {
   GOOGLE_SYNC_FAILED: 'Google chưa xác nhận đồng bộ. Bạn có thể thử lại; lịch nội bộ vẫn được giữ.',
   TOO_MANY_SESSIONS: 'Số buổi phải phù hợp với khoảng trang đã chọn.',
   SESSION_LOCKED: 'Chỉ dời buổi chưa hoàn thành/hủy.',
-  SESSION_QUIZ_REQUIRED: 'Cần hoàn thành bài Quiz của buổi học với tối thiểu 70% để hoàn thành buổi học.',
-  SESSION_SCORE_TOO_LOW: 'Điểm Quiz của buổi học chưa đạt ngưỡng tối thiểu 70% để hoàn thành buổi học.',
+  SESSION_QUIZ_REQUIRED:
+    'Cần hoàn thành bài Quiz của buổi học với tối thiểu 70% để hoàn thành buổi học.',
+  SESSION_SCORE_TOO_LOW:
+    'Điểm Quiz của buổi học chưa đạt ngưỡng tối thiểu 70% để hoàn thành buổi học.',
   INVALID_TIME: 'Buổi học phải dài hơn 0 giây.',
   PAST_SESSION: 'Chọn thời gian tương lai.',
   SESSION_DELETED: 'Buổi học thuộc yêu cầu này đã bị xóa. Hãy tạo bản nháp mới.',

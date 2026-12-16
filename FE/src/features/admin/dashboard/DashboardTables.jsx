@@ -16,14 +16,14 @@ export function RecentDocuments({ data }) {
     </tr>
     </thead>
     <tbody>{data.recentDocuments.map(row=>
-    <tr key={row.id}>
+    <tr key={row.ma_tai_lieu}>
     <td>
-    <Link to={`/admin/documents/${row.id}`}>{row.fileName}</Link>
+    <Link to={`/admin/documents/${row.ma_tai_lieu}`}>{row.ten_tai_lieu}</Link>
     </td>
-    <td>{row.uploader}</td>
-    <td>{row.courseName}</td>
-    <td>{time(row.createdAt)}</td>
-    <td>{labels[row.status]??row.status}</td>
+    <td>{row.uploadedBy.ho_ten}</td>
+    <td>{row.ten_mon_hoc}</td>
+    <td>{time(row.ngay_tai_len)}</td>
+    <td>{labels[row.trang_thai]??row.trang_thai}</td>
     </tr>)}</tbody>
     </table>
     </div>}</article>
@@ -47,7 +47,7 @@ export function RecentAudit({ data }) {
     <td>{row.actor}</td>
     <td>{row.action}</td>
     <td>{['user','document'].includes(row.entityType)?<Link to={`/admin/${row.entityType==='user'?'users':'documents'}/${row.entityId}`}>{row.entityType} #{row.entityId}</Link>:`${row.entityType} #${row.entityId}`}</td>
-    <td>{time(row.createdAt)}</td>
+    <td>{time(row.ngay_tao)}</td>
     </tr>)}</tbody>
     </table>
     </div>}</article>

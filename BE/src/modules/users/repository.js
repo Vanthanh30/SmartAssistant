@@ -25,14 +25,14 @@ export function createUserRepository(pool) {
     async get(id) {
       const [rows] = await tables.users.findById(pool, id, {
         columns: [
-          'ma_nguoi_dung AS id',
-          'ho_ten AS full_name',
+          'ma_nguoi_dung',
+          'ho_ten',
           'email',
-          `CASE vai_tro WHEN '${DB.ADMIN}' THEN 'admin' ELSE 'student' END AS role`,
-          `CASE trang_thai WHEN '${DB.ACTIVE}' THEN 'active' ELSE 'blocked' END AS status`,
-          'anh_dai_dien AS avatar_key',
-          "IF(anh_dai_dien IS NULL, NULL, 'uploaded') AS avatar_storage_status",
-          'ngay_tao AS created_at',
+          'vai_tro',
+          'trang_thai',
+          'anh_dai_dien',
+          "IF(anh_dai_dien IS NULL, NULL, 'uploaded') AS trang_thai_luu_anh",
+          'ngay_tao',
         ],
       });
       return rows[0];
@@ -84,7 +84,7 @@ export function createUserRepository(pool) {
           (SELECT COUNT(*) FROM hoi_thoai h JOIN mon_hoc m USING(ma_mon_hoc) WHERE m.ma_nguoi_dung = ?) AS total_conversations,
           (SELECT COUNT(*) FROM luot_hoi_dap q JOIN hoi_thoai h USING(ma_hoi_thoai) JOIN mon_hoc m USING(ma_mon_hoc) WHERE m.ma_nguoi_dung = ?) AS total_questions,
           (SELECT COUNT(*) FROM bai_on_tap b JOIN mon_hoc m USING(ma_mon_hoc) WHERE m.ma_nguoi_dung = ? AND b.trang_thai <> '${DB.ARCHIVED}') AS total_sets,
-          (SELECT COUNT(*) FROM lan_lam_bai a WHERE a.ma_nguoi_dung = ? AND a.trang_thai = '${DB.COMPLETED}') AS completed_attempts,
+          (SELECT COUNT(*) FROM lan_lam_bai a WHERE a.ma_nguoi_dung = ? AND a.trang_thai = '${DB.COMPLETED}') AS so_lan_hoan_thanh,
           (SELECT ROUND(AVG(COALESCE(a.diem, (${FLASHCARD_AVG_SQL}))), 1) FROM lan_lam_bai a WHERE a.ma_nguoi_dung = ? AND a.trang_thai = '${DB.COMPLETED}') AS average_score,
           (SELECT COUNT(*) FROM buoi_hoc s JOIN ke_hoach_hoc p USING(ma_ke_hoach) WHERE p.ma_nguoi_dung = ? AND s.trang_thai = '${DB.COMPLETED}') AS completed_sessions,
           (SELECT COUNT(*) FROM buoi_hoc s JOIN ke_hoach_hoc p USING(ma_ke_hoach) WHERE p.ma_nguoi_dung = ? AND s.trang_thai IN ('${DB.PLANNED}', '${DB.CONFIRMED}')) AS planned_sessions`,
@@ -93,8 +93,8 @@ export function createUserRepository(pool) {
 
       const [courseStats] = await pool.execute(
         `SELECT
-          m.ma_mon_hoc AS id,
-          m.ten_mon_hoc AS name,
+          m.ma_mon_hoc,
+          m.ten_mon_hoc,
           (SELECT COUNT(*) FROM tai_lieu d WHERE d.ma_mon_hoc = m.ma_mon_hoc AND d.ngay_xoa IS NULL AND d.trang_thai = '${DB.READY}') AS documentCount,
           (SELECT COUNT(*) FROM luot_hoi_dap q JOIN hoi_thoai h USING(ma_hoi_thoai) WHERE h.ma_mon_hoc = m.ma_mon_hoc) AS questionCount,
           (SELECT COUNT(*) FROM bai_on_tap b WHERE b.ma_mon_hoc = m.ma_mon_hoc AND b.trang_thai <> '${DB.ARCHIVED}') AS setCount,
@@ -108,15 +108,15 @@ export function createUserRepository(pool) {
 
       const [setProgress] = await pool.execute(
         `SELECT
-          b.ma_bai_on_tap AS id,
-          b.ma_mon_hoc AS courseId,
-          m.ten_mon_hoc AS courseName,
-          b.ten_bai_on_tap AS title,
-          CASE b.loai_bai WHEN '${DB.QUIZ}' THEN 'quiz' ELSE 'flashcards' END AS kind,
-          (SELECT COUNT(*) FROM cau_hoi_on_tap q WHERE q.ma_bai_on_tap = b.ma_bai_on_tap) AS itemCount,
-          (SELECT COUNT(*) FROM lan_lam_bai a WHERE a.ma_bai_on_tap = b.ma_bai_on_tap AND a.ma_nguoi_dung = ? AND a.trang_thai = '${DB.COMPLETED}') AS completedAttempts,
-          (SELECT ROUND(COALESCE(a.diem, (${FLASHCARD_AVG_SQL})), 1) FROM lan_lam_bai a WHERE a.ma_bai_on_tap = b.ma_bai_on_tap AND a.ma_nguoi_dung = ? AND a.trang_thai = '${DB.COMPLETED}' ORDER BY a.bat_dau_luc ASC LIMIT 1) AS firstScore,
-          (SELECT ROUND(COALESCE(a.diem, (${FLASHCARD_AVG_SQL})), 1) FROM lan_lam_bai a WHERE a.ma_bai_on_tap = b.ma_bai_on_tap AND a.ma_nguoi_dung = ? AND a.trang_thai = '${DB.COMPLETED}' ORDER BY a.bat_dau_luc DESC LIMIT 1) AS latestScore,
+          b.ma_bai_on_tap,
+          b.ma_mon_hoc,
+          m.ten_mon_hoc,
+          b.ten_bai_on_tap,
+          CASE b.loai_bai WHEN '${DB.QUIZ}' THEN 'quiz' ELSE 'flashcards' END AS loai_bai,
+          (SELECT COUNT(*) FROM cau_hoi_on_tap q WHERE q.ma_bai_on_tap = b.ma_bai_on_tap) AS so_cau_hoi,
+          (SELECT COUNT(*) FROM lan_lam_bai a WHERE a.ma_bai_on_tap = b.ma_bai_on_tap AND a.ma_nguoi_dung = ? AND a.trang_thai = '${DB.COMPLETED}') AS so_lan_hoan_thanh,
+          (SELECT ROUND(COALESCE(a.diem, (${FLASHCARD_AVG_SQL})), 1) FROM lan_lam_bai a WHERE a.ma_bai_on_tap = b.ma_bai_on_tap AND a.ma_nguoi_dung = ? AND a.trang_thai = '${DB.COMPLETED}' ORDER BY a.bat_dau_luc ASC LIMIT 1) AS diem_lan_dau,
+          (SELECT ROUND(COALESCE(a.diem, (${FLASHCARD_AVG_SQL})), 1) FROM lan_lam_bai a WHERE a.ma_bai_on_tap = b.ma_bai_on_tap AND a.ma_nguoi_dung = ? AND a.trang_thai = '${DB.COMPLETED}' ORDER BY a.bat_dau_luc DESC LIMIT 1) AS diem_gan_nhat,
           (SELECT MAX(a.hoan_thanh_luc) FROM lan_lam_bai a WHERE a.ma_bai_on_tap = b.ma_bai_on_tap AND a.ma_nguoi_dung = ? AND a.trang_thai = '${DB.COMPLETED}') AS lastPracticedAt
         FROM bai_on_tap b
         JOIN mon_hoc m USING(ma_mon_hoc)
@@ -128,13 +128,13 @@ export function createUserRepository(pool) {
 
       const [attemptTrend] = await pool.execute(
         `SELECT
-          a.ma_lan_lam_bai AS id,
-          a.ma_bai_on_tap AS setId,
-          b.ten_bai_on_tap AS title,
-          m.ten_mon_hoc AS courseName,
-          CASE b.loai_bai WHEN '${DB.QUIZ}' THEN 'quiz' ELSE 'flashcards' END AS kind,
-          ROUND(COALESCE(a.diem, (${FLASHCARD_AVG_SQL})), 1) AS score,
-          a.hoan_thanh_luc AS completedAt
+          a.ma_lan_lam_bai,
+          a.ma_bai_on_tap,
+          b.ten_bai_on_tap,
+          m.ten_mon_hoc,
+          CASE b.loai_bai WHEN '${DB.QUIZ}' THEN 'quiz' ELSE 'flashcards' END AS loai_bai,
+          ROUND(COALESCE(a.diem, (${FLASHCARD_AVG_SQL})), 1) AS diem,
+          a.hoan_thanh_luc
         FROM lan_lam_bai a
         JOIN bai_on_tap b USING(ma_bai_on_tap)
         JOIN mon_hoc m USING(ma_mon_hoc)
@@ -146,13 +146,13 @@ export function createUserRepository(pool) {
 
       const [quizDetails] = await pool.execute(
         `SELECT
-          b.ma_bai_on_tap AS setId,
-          b.ma_mon_hoc AS courseId,
-          m.ten_mon_hoc AS courseName,
-          b.ten_bai_on_tap AS title,
-          b.cau_hinh_tao AS configJson,
-          q.ma_cau_hoi AS questionId,
-          q.noi_dung_cau_hoi AS prompt,
+          b.ma_bai_on_tap,
+          b.ma_mon_hoc,
+          m.ten_mon_hoc,
+          b.ten_bai_on_tap,
+          b.cau_hinh_tao,
+          q.ma_cau_hoi,
+          q.noi_dung_cau_hoi,
           COUNT(c.ma_cau_hoi) AS totalAnswers,
           SUM(CASE WHEN c.tra_loi_dung = 1 THEN 1 ELSE 0 END) AS correctAnswers,
           SUM(CASE WHEN c.tra_loi_dung = 0 OR c.tra_loi_dung IS NULL THEN 1 ELSE 0 END) AS wrongAnswers
@@ -173,23 +173,25 @@ export function createUserRepository(pool) {
       const strongQuestions = [];
 
       for (const row of quizDetails) {
-        let parsed = {};
+        let parsed;
         try {
           parsed =
-            typeof row.configJson === 'string'
-              ? JSON.parse(row.configJson)
-              : row.configJson || {};
+            typeof row.cau_hinh_tao === 'string'
+              ? JSON.parse(row.cau_hinh_tao)
+              : row.cau_hinh_tao || {};
         } catch {
           parsed = {};
         }
         const rawTopic =
-          (Array.isArray(parsed.topics) && parsed.topics.length ? parsed.topics.join('; ') : null) ||
+          (Array.isArray(parsed.topics) && parsed.topics.length
+            ? parsed.topics.join('; ')
+            : null) ||
           parsed.topic ||
-          row.title;
+          row.ten_bai_on_tap;
         const cleanTopic = String(rawTopic)
           .replace(/^[^:]{3,22}:\s*/u, (prefix) => (/\d/.test(prefix) ? prefix : ''))
           .trim();
-        const key = `${row.courseId}:${cleanTopic.toLowerCase()}`;
+        const key = `${row.ma_mon_hoc}:${cleanTopic.toLowerCase()}`;
         const total = Number(row.totalAnswers || 0);
         const correct = Number(row.correctAnswers || 0);
         const wrong = Number(row.wrongAnswers || 0);
@@ -198,9 +200,9 @@ export function createUserRepository(pool) {
           topicMap.set(key, {
             key,
             topic: cleanTopic,
-            courseId: String(row.courseId),
-            courseName: row.courseName,
-            setId: String(row.setId),
+            ma_mon_hoc: String(row.ma_mon_hoc),
+            ten_mon_hoc: row.ten_mon_hoc,
+            ma_bai_on_tap: String(row.ma_bai_on_tap),
             totalAnswers: 0,
             correctAnswers: 0,
             wrongAnswers: 0,
@@ -215,29 +217,29 @@ export function createUserRepository(pool) {
         entry.questionCount += 1;
         if (wrong > 0 && entry.missedPrompts.length < 4) {
           entry.missedPrompts.push({
-            questionId: String(row.questionId),
-            prompt: row.prompt.replace(/\s+/g, ' ').trim(),
+            ma_cau_hoi: String(row.ma_cau_hoi),
+            noi_dung_cau_hoi: row.noi_dung_cau_hoi.replace(/\s+/g, ' ').trim(),
             wrongCount: wrong,
             totalCount: total,
           });
         }
         if (wrong > 0) {
           weakQuestions.push({
-            setId: String(row.setId),
-            courseId: String(row.courseId),
-            courseName: row.courseName,
+            ma_bai_on_tap: String(row.ma_bai_on_tap),
+            ma_mon_hoc: String(row.ma_mon_hoc),
+            ten_mon_hoc: row.ten_mon_hoc,
             topic: cleanTopic,
-            prompt: row.prompt.replace(/\s+/g, ' ').trim(),
+            noi_dung_cau_hoi: row.noi_dung_cau_hoi.replace(/\s+/g, ' ').trim(),
             wrongCount: wrong,
             totalCount: total,
           });
         } else if (correct > 0) {
           strongQuestions.push({
-            setId: String(row.setId),
-            courseId: String(row.courseId),
-            courseName: row.courseName,
+            ma_bai_on_tap: String(row.ma_bai_on_tap),
+            ma_mon_hoc: String(row.ma_mon_hoc),
+            ten_mon_hoc: row.ten_mon_hoc,
             topic: cleanTopic,
-            prompt: row.prompt.replace(/\s+/g, ' ').trim(),
+            noi_dung_cau_hoi: row.noi_dung_cau_hoi.replace(/\s+/g, ' ').trim(),
             correctCount: correct,
           });
         }
@@ -319,7 +321,10 @@ export function createUserRepository(pool) {
         entry.documents += Number(r.n || 0);
       }
       for (const r of dailySessions) {
-        const key = typeof r.day === 'string' ? r.day.slice(0, 10) : new Date(r.day).toISOString().slice(0, 10);
+        const key =
+          typeof r.day === 'string'
+            ? r.day.slice(0, 10)
+            : new Date(r.day).toISOString().slice(0, 10);
         const entry = ensureDay(key);
         entry.sessions += Number(r.n || 0);
       }
@@ -373,14 +378,14 @@ export function createUserRepository(pool) {
           totalConversations: Number(summary.total_conversations || 0),
           totalQuestions: Number(summary.total_questions || 0),
           totalSets: Number(summary.total_sets || 0),
-          completedAttempts: Number(summary.completed_attempts || 0),
+          so_lan_hoan_thanh: Number(summary.so_lan_hoan_thanh || 0),
           averageScore: summary.average_score == null ? null : Number(summary.average_score),
           completedSessions: Number(summary.completed_sessions || 0),
           plannedSessions: Number(summary.planned_sessions || 0),
         },
         courses: courseStats.map((c) => ({
-          id: String(c.id),
-          name: c.name,
+          ma_mon_hoc: String(c.ma_mon_hoc),
+          ten_mon_hoc: c.ten_mon_hoc,
           documentCount: Number(c.documentCount || 0),
           questionCount: Number(c.questionCount || 0),
           setCount: Number(c.setCount || 0),
@@ -388,36 +393,36 @@ export function createUserRepository(pool) {
           averageScore: c.averageScore == null ? null : Number(c.averageScore),
         })),
         sets: setProgress.map((s) => {
-          const completedAttempts = Number(s.completedAttempts || 0);
-          const firstScore = s.firstScore == null ? null : Number(s.firstScore);
-          const latestScore = s.latestScore == null ? null : Number(s.latestScore);
+          const so_lan_hoan_thanh = Number(s.so_lan_hoan_thanh || 0);
+          const diem_lan_dau = s.diem_lan_dau == null ? null : Number(s.diem_lan_dau);
+          const diem_gan_nhat = s.diem_gan_nhat == null ? null : Number(s.diem_gan_nhat);
           const scoreDelta =
-            completedAttempts >= 2 && firstScore != null && latestScore != null
-              ? Number((latestScore - firstScore).toFixed(1))
+            so_lan_hoan_thanh >= 2 && diem_lan_dau != null && diem_gan_nhat != null
+              ? Number((diem_gan_nhat - diem_lan_dau).toFixed(1))
               : null;
           return {
-            id: String(s.id),
-            courseId: String(s.courseId),
-            courseName: s.courseName,
-            title: s.title,
-            kind: s.kind,
-            itemCount: Number(s.itemCount || 0),
-            completedAttempts,
-            firstScore,
-            latestScore,
+            ma_bai_on_tap: String(s.ma_bai_on_tap),
+            ma_mon_hoc: String(s.ma_mon_hoc),
+            ten_mon_hoc: s.ten_mon_hoc,
+            ten_bai_on_tap: s.ten_bai_on_tap,
+            loai_bai: s.loai_bai,
+            so_cau_hoi: Number(s.so_cau_hoi || 0),
+            so_lan_hoan_thanh,
+            diem_lan_dau,
+            diem_gan_nhat,
             scoreDelta,
             lastPracticedAt: s.lastPracticedAt,
           };
         }),
         attemptTrend: attemptTrend.reverse().map((a, index) => ({
-          id: String(a.id),
-          setId: String(a.setId),
+          ma_lan_lam_bai: String(a.ma_lan_lam_bai),
+          ma_bai_on_tap: String(a.ma_bai_on_tap),
           order: index + 1,
-          title: a.title,
-          courseName: a.courseName,
-          kind: a.kind,
-          score: a.score == null ? 0 : Number(a.score),
-          completedAt: a.completedAt,
+          ten_bai_on_tap: a.ten_bai_on_tap,
+          ten_mon_hoc: a.ten_mon_hoc,
+          loai_bai: a.loai_bai,
+          diem: a.diem == null ? 0 : Number(a.diem),
+          hoan_thanh_luc: a.hoan_thanh_luc,
         })),
         quizTopics,
         weakQuestions: weakQuestions.slice(0, 8),

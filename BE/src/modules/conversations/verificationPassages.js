@@ -6,20 +6,20 @@ export function verificationPassages(sources) {
   const passages = new Map();
   const indexed = sources.map((source, i) => {
     const blocks = [];
-    for (const line of cleanDocumentText(source.content).split(/\n/).filter(Boolean)) {
+    for (const line of cleanDocumentText(source.noi_dung).split(/\n/).filter(Boolean)) {
       if (line.replace(/\s/gu, '').length < 8 && blocks.length)
         blocks[blocks.length - 1] += '\n' + line;
       else blocks.push(line);
     }
     return {
-      id: source.chunkId,
-      documentId: source.documentId,
-      pageFrom: source.pageFrom,
-      pageTo: source.pageTo,
+      ma_doan_tai_lieu: source.ma_doan_tai_lieu,
+      ma_tai_lieu: source.ma_tai_lieu,
+      trang_bat_dau: source.trang_bat_dau,
+      trang_ket_thuc: source.trang_ket_thuc,
       limitations: source.layoutWarnings || [],
       passages: blocks.map((quote, j) => {
         const id = `s${i}p${j}`;
-        passages.set(id, { chunkId: source.chunkId, quote });
+        passages.set(id, { ma_doan_tai_lieu: source.ma_doan_tai_lieu, quote });
         return { id, text: quote };
       }),
     };

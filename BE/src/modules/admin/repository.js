@@ -7,14 +7,14 @@ export function adminLists(pool) {
       const args = [];
       const where = ['1=1'];
       for (const [key, column] of [
-        ['documentId', 'd.ma_tai_lieu'],
-        ['courseId', 'd.ma_mon_hoc'],
-        ['userId', 'm.ma_nguoi_dung'],
-        ['status', 'd.trang_thai'],
+        ['ma_tai_lieu', 'd.ma_tai_lieu'],
+        ['ma_mon_hoc', 'd.ma_mon_hoc'],
+        ['ma_nguoi_dung', 'm.ma_nguoi_dung'],
+        ['trang_thai', 'd.trang_thai'],
       ]) {
         if (filters[key]) {
           where.push(column + '=?');
-          args.push(key === 'status' ? toDb(filters[key]) : filters[key]);
+          args.push(key === 'trang_thai' ? toDb(filters[key]) : filters[key]);
         }
       }
       if (filters.q) {
@@ -26,16 +26,16 @@ export function adminLists(pool) {
         where.join(' AND ');
       const [count] = await pool.execute('SELECT COUNT(*) AS n' + join, args);
       const [rows] = await pool.query(
-        `SELECT 
+        `SELECT
           d.*,
           m.ma_nguoi_dung,
           m.ten_mon_hoc,
           u.ho_ten,
           u.email,
           u.vai_tro,
-          u.trang_thai AS owner_status
+          u.trang_thai AS trang_thai_nguoi_dung
         ${join}
-        ORDER BY d.ma_tai_lieu DESC 
+        ORDER BY d.ma_tai_lieu DESC
         LIMIT ? OFFSET ?`,
         [...args, filters.pageSize, (filters.page - 1) * filters.pageSize],
       );
@@ -51,8 +51,8 @@ export function adminLists(pool) {
         args.push('%' + f.q + '%', '%' + f.q + '%');
       }
       for (const [key, column] of [
-        ['role', 'vai_tro'],
-        ['status', 'trang_thai'],
+        ['vai_tro', 'vai_tro'],
+        ['trang_thai', 'trang_thai'],
       ]) {
         if (f[key]) {
           where.push(column + '=?');
@@ -75,10 +75,10 @@ export function adminLists(pool) {
     async courses(filters) {
       const f = filters;
       const [r] = await pool.query(
-        `SELECT m.*, u.ho_ten 
-         FROM mon_hoc m 
-         JOIN nguoi_dung u USING(ma_nguoi_dung) 
-         ORDER BY m.ma_mon_hoc DESC 
+        `SELECT m.*, u.ho_ten
+         FROM mon_hoc m
+         JOIN nguoi_dung u USING(ma_nguoi_dung)
+         ORDER BY m.ma_mon_hoc DESC
          LIMIT ? OFFSET ?`,
         [f.pageSize, (f.page - 1) * f.pageSize],
       );
@@ -91,13 +91,13 @@ export function adminLists(pool) {
 export const adminRepository = {
   embeddingConfiguration(db) {
     return db.execute(
-      `SELECT DISTINCT 
+      `SELECT DISTINCT
         b.ten_mo_hinh,
-        JSON_EXTRACT(d.cau_hinh_xu_ly, '$.contract') AS contract 
-      FROM bieu_dien_noi_dung b 
-      JOIN doan_tai_lieu ch ON ch.ma_vec_to = b.ma_bieu_dien 
-      JOIN tai_lieu d USING(ma_tai_lieu) 
-      WHERE d.trang_thai = 'sẵn sàng' 
+        JSON_EXTRACT(d.cau_hinh_xu_ly, '$.contract') AS contract
+      FROM bieu_dien_noi_dung b
+      JOIN doan_tai_lieu ch ON ch.ma_vec_to = b.ma_bieu_dien
+      JOIN tai_lieu d USING(ma_tai_lieu)
+      WHERE d.trang_thai = 'SAN_SANG'
         AND d.ngay_xoa IS NULL`,
     );
   },
@@ -108,9 +108,9 @@ export const adminRepository = {
 
   documentOwner(db, parameters) {
     return db.execute(
-      `SELECT m.ma_nguoi_dung 
-       FROM tai_lieu d 
-       JOIN mon_hoc m USING(ma_mon_hoc) 
+      `SELECT m.ma_nguoi_dung
+       FROM tai_lieu d
+       JOIN mon_hoc m USING(ma_mon_hoc)
        WHERE d.ma_tai_lieu = ?`,
       parameters,
     );
@@ -128,7 +128,7 @@ export const adminRepository = {
 
   activeAdmins(db) {
     return db.execute(
-      "SELECT COUNT(*) AS n FROM nguoi_dung WHERE vai_tro = 'quản trị viên' AND trang_thai = 'hoạt động'",
+      "SELECT COUNT(*) AS n FROM nguoi_dung WHERE vai_tro = 'quản trị viên' AND trang_thai = 'HOAT_DONG'",
     );
   },
 
@@ -140,7 +140,7 @@ export const adminRepository = {
 
   userTotals(db, parameters = []) {
     return db.execute(
-      "SELECT COUNT(*) AS total, SUM(trang_thai = 'hoạt động') AS active, SUM(trang_thai = 'bị khóa') AS blocked FROM nguoi_dung",
+      "SELECT COUNT(*) AS total, SUM(trang_thai = 'HOAT_DONG') AS active, SUM(trang_thai = 'BI_KHOA') AS blocked FROM nguoi_dung",
       parameters,
     );
   },
@@ -151,20 +151,20 @@ export const adminRepository = {
 
   documentStates(db) {
     return db.execute(
-      'SELECT d.trang_thai AS status, COUNT(*) AS count FROM tai_lieu d WHERE d.ngay_xoa IS NULL GROUP BY d.trang_thai',
+      'SELECT d.trang_thai, COUNT(*) AS count FROM tai_lieu d WHERE d.ngay_xoa IS NULL GROUP BY d.trang_thai',
     );
   },
 
   activity(db, parameters = []) {
     return db.execute(
-      `SELECT 
+      `SELECT
         COUNT(*) AS total,
-        SUM(trang_thai = 'không đủ ngữ cảnh') AS insufficient,
-        SUM(trang_thai = 'đã trả lời') AS answered,
-        SUM(trang_thai = 'đang xử lý') AS processing,
-        SUM(trang_thai = 'thất bại') AS failed 
-      FROM luot_hoi_dap 
-      WHERE thoi_diem_hoi >= ? 
+        SUM(trang_thai = 'KHONG_DU_NGU_CANH') AS insufficient,
+        SUM(trang_thai = 'DA_TRA_LOI') AS answered,
+        SUM(trang_thai = 'DANG_XU_LY') AS processing,
+        SUM(trang_thai = 'THAT_BAI') AS failed
+      FROM luot_hoi_dap
+      WHERE thoi_diem_hoi >= ?
         AND thoi_diem_hoi < ?`,
       parameters,
     );
@@ -172,12 +172,12 @@ export const adminRepository = {
 
   answerOrigins(db, parameters) {
     return db.execute(
-      `SELECT 
+      `SELECT
         JSON_UNQUOTE(JSON_EXTRACT(noi_dung_tra_loi, '$.metadata.origin')) AS origin,
-        COUNT(*) AS n 
-      FROM luot_hoi_dap 
-      WHERE thoi_diem_hoi >= ? 
-        AND thoi_diem_hoi < ? 
+        COUNT(*) AS n
+      FROM luot_hoi_dap
+      WHERE thoi_diem_hoi >= ?
+        AND thoi_diem_hoi < ?
       GROUP BY origin`,
       parameters,
     );
@@ -185,12 +185,12 @@ export const adminRepository = {
 
   questionsByDay(db, parameters) {
     return db.execute(
-      `SELECT 
+      `SELECT
         DATE_FORMAT(CONVERT_TZ(thoi_diem_hoi, '+00:00', '+07:00'), '%Y-%m-%d') AS day,
-        COUNT(*) AS count 
-      FROM luot_hoi_dap 
-      WHERE thoi_diem_hoi >= ? 
-        AND thoi_diem_hoi < ? 
+        COUNT(*) AS count
+      FROM luot_hoi_dap
+      WHERE thoi_diem_hoi >= ?
+        AND thoi_diem_hoi < ?
       GROUP BY day`,
       parameters,
     );
@@ -198,12 +198,12 @@ export const adminRepository = {
 
   uploadsByDay(db, parameters) {
     return db.execute(
-      `SELECT 
+      `SELECT
         DATE_FORMAT(CONVERT_TZ(ngay_tai_len, '+00:00', '+07:00'), '%Y-%m-%d') AS day,
-        COUNT(*) AS count 
-      FROM tai_lieu 
-      WHERE ngay_tai_len >= ? 
-        AND ngay_tai_len < ? 
+        COUNT(*) AS count
+      FROM tai_lieu
+      WHERE ngay_tai_len >= ?
+        AND ngay_tai_len < ?
       GROUP BY day`,
       parameters,
     );

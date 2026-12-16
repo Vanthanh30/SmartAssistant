@@ -14,9 +14,9 @@ const DIAGNOSTIC_SCHEMA = {
       items: {
         type: 'object',
         additionalProperties: false,
-        required: ['courseId', 'missedConcepts'],
+        required: ['ma_mon_hoc', 'missedConcepts'],
         properties: {
-          courseId: { type: 'string' },
+          ma_mon_hoc: { type: 'string' },
           missedConcepts: {
             type: 'array',
             items: { type: 'string' },
@@ -39,63 +39,67 @@ function buildStructuredDiagnostics(data) {
   const sets = data.sets || [];
   const quizTopics = data.quizTopics || [];
 
-  return courses.map((course) => {
-    const courseSets = sets.filter((s) => s.courseId === course.id && s.completedAttempts > 0);
+  return courses.map((ma_mon_hoc) => {
+    const courseSets = sets.filter(
+      (s) => s.ma_mon_hoc === ma_mon_hoc.ma_mon_hoc && s.so_lan_hoan_thanh > 0,
+    );
     const firstAvg =
       courseSets.length > 0
         ? Math.round(
-            courseSets.reduce((sum, s) => sum + (s.firstScore ?? s.latestScore ?? 0), 0) /
+            courseSets.reduce((sum, s) => sum + (s.diem_lan_dau ?? s.diem_gan_nhat ?? 0), 0) /
               courseSets.length,
           )
         : 0;
     const latestAvg =
       courseSets.length > 0
         ? Math.round(
-            courseSets.reduce((sum, s) => sum + (s.latestScore ?? 0), 0) / courseSets.length,
+            courseSets.reduce((sum, s) => sum + (s.diem_gan_nhat ?? 0), 0) / courseSets.length,
           )
-        : Math.round(course.averageScore ?? 0);
-    const hasMultiple = courseSets.some((s) => s.completedAttempts >= 2);
+        : Math.round(ma_mon_hoc.averageScore ?? 0);
+    const hasMultiple = courseSets.some((s) => s.so_lan_hoan_thanh >= 2);
     const delta = hasMultiple ? latestAvg - firstAvg : null;
-    const hasAttempts = courseSets.length > 0 || (course.attemptCount ?? 0) > 0;
+    const hasAttempts = courseSets.length > 0 || (ma_mon_hoc.attemptCount ?? 0) > 0;
     const level = computeLevel(hasAttempts, latestAvg);
 
     const quizWeakParts = quizTopics
-      .filter((t) => t.courseId === course.id && t.totalAnswers > 0 && t.accuracy < 75)
+      .filter(
+        (t) => t.ma_mon_hoc === ma_mon_hoc.ma_mon_hoc && t.totalAnswers > 0 && t.accuracy < 75,
+      )
       .map((t) => ({
         topic: t.topic,
-        setId: t.setId,
+        ma_bai_on_tap: t.ma_bai_on_tap,
         kind: 'quiz',
         accuracy: t.accuracy,
         correctAnswers: t.correctAnswers,
         wrongAnswers: t.wrongAnswers,
         totalAnswers: t.totalAnswers,
-        rawPrompts: (t.missedPrompts || []).map((m) => m.prompt).filter(Boolean),
+        rawPrompts: (t.missedPrompts || []).map((m) => m.noi_dung_cau_hoi).filter(Boolean),
       }));
 
     const flashcardWeakParts = courseSets
-      .filter((s) => s.kind === 'flashcard' && (s.latestScore ?? 0) < 75)
+      .filter((s) => s.loai_bai === 'flashcard' && (s.diem_gan_nhat ?? 0) < 75)
       .map((s) => ({
-        topic: s.title,
-        setId: s.id,
+        topic: s.ten_bai_on_tap,
+        ma_bai_on_tap: s.ma_bai_on_tap,
         kind: 'flashcard',
-        accuracy: Math.round(s.latestScore ?? 0),
+        accuracy: Math.round(s.diem_gan_nhat ?? 0),
         correctAnswers: 0,
         wrongAnswers: 0,
-        totalAnswers: s.itemCount || 0,
+        totalAnswers: s.so_cau_hoi || 0,
         rawPrompts: [],
       }));
 
     const weakParts = [...quizWeakParts, ...flashcardWeakParts];
     const fallbackPrompts = [...new Set(weakParts.flatMap((p) => p.rawPrompts))].slice(0, 3);
     const recommendedSetId =
-      weakParts[0]?.setId ||
-      courseSets[0]?.id ||
-      sets.find((s) => s.courseId === course.id)?.id ||
+      weakParts[0]?.ma_bai_on_tap ||
+      courseSets[0]?.ma_bai_on_tap ||
+      sets.find((s) => s.ma_mon_hoc === ma_mon_hoc.ma_mon_hoc)?.ma_bai_on_tap ||
       null;
 
     return {
-      courseId: course.id,
-      courseName: course.name,
+      ma_mon_hoc: ma_mon_hoc.ma_mon_hoc,
+      ten_mon_hoc: ma_mon_hoc.ten_mon_hoc,
       firstAvg,
       latestAvg,
       delta,
@@ -113,16 +117,14 @@ async function synthesizeMissedConceptsWithLlm(courseDiagnostics, config) {
   const targets = courseDiagnostics
     .filter((c) => c.rawMissedPrompts?.length > 0)
     .map((c) => ({
-      courseId: c.courseId,
-      courseName: c.courseName,
+      ma_mon_hoc: c.ma_mon_hoc,
+      ten_mon_hoc: c.ten_mon_hoc,
       missedQuestions: c.rawMissedPrompts,
     }));
 
   if (targets.length === 0) return null;
 
-  const signature = createHash('sha256')
-    .update(JSON.stringify(targets))
-    .digest('hex');
+  const signature = createHash('sha256').update(JSON.stringify(targets)).digest('hex');
 
   if (evaluationCache.has(signature)) {
     return evaluationCache.get(signature);
@@ -175,7 +177,7 @@ async function synthesizeMissedConceptsWithLlm(courseDiagnostics, config) {
     if (Array.isArray(parsed.courses)) {
       const map = new Map(
         parsed.courses.map((item) => [
-          String(item.courseId),
+          String(item.ma_mon_hoc),
           (item.missedConcepts || []).filter(Boolean).slice(0, 3),
         ]),
       );
@@ -193,15 +195,16 @@ async function synthesizeMissedConceptsWithLlm(courseDiagnostics, config) {
 }
 
 export async function evaluateOverview(data, config) {
-  const diagnostics = buildStructuredDiagnostics(data).filter((course) => course.level !== 'unstarted');
+  const diagnostics = buildStructuredDiagnostics(data).filter(
+    (ma_mon_hoc) => ma_mon_hoc.level !== 'unstarted',
+  );
   const llmConceptsMap = await synthesizeMissedConceptsWithLlm(diagnostics, config);
 
   const courseDiagnostics = diagnostics.map(({ rawMissedPrompts, ...course }) => {
-    const llmConcepts = llmConceptsMap?.get(String(course.courseId));
+    const llmConcepts = llmConceptsMap?.get(String(course.ma_mon_hoc));
     return {
       ...course,
-      missedConcepts:
-        llmConcepts && llmConcepts.length > 0 ? llmConcepts : rawMissedPrompts,
+      missedConcepts: llmConcepts && llmConcepts.length > 0 ? llmConcepts : rawMissedPrompts,
     };
   });
 

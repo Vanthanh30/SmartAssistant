@@ -19,47 +19,47 @@ export function conversationRoutes(pool, auth, config, services = {}) {
   const limit = services.studentLimit || studentRateLimit();
   router.get('/conversations', validate(historyQuerySchema, 'query', 'filters'), controller.list);
   router.get(
-    '/courses/:courseId/conversations',
-    params('courseId'),
-    validate(historyQuerySchema.omit({ courseId: true }), 'query', 'filters'),
+    '/courses/:ma_mon_hoc/conversations',
+    params('ma_mon_hoc'),
+    validate(historyQuerySchema.omit({ ma_mon_hoc: true }), 'query', 'filters'),
     controller.listForCourse,
   );
   router.post(
-    '/courses/:courseId/conversations',
+    '/courses/:ma_mon_hoc/conversations',
     ...mutate,
-    params('courseId'),
+    params('ma_mon_hoc'),
     validate(schemas.createConversation),
     controller.create,
   );
   router.get(
-    '/conversations/:conversationId',
-    params('conversationId'),
+    '/conversations/:ma_hoi_thoai',
+    params('ma_hoi_thoai'),
     validate(transcriptQuerySchema, 'query', 'filters'),
     controller.get,
   );
   router.get(
-    '/conversations/:conversationId/formulas/:turnId/:blockId',
+    '/conversations/:ma_hoi_thoai/formulas/:ma_luot_hoi_dap/:blockId',
     validate(schemas.formulaParams, 'params', 'ids'),
     controller.formula,
   );
   router.patch(
-    '/conversations/:conversationId',
+    '/conversations/:ma_hoi_thoai',
     ...mutate,
-    params('conversationId'),
+    params('ma_hoi_thoai'),
     validate(schemas.renameConversation),
     controller.rename,
   );
   router.delete(
-    '/conversations/:conversationId',
+    '/conversations/:ma_hoi_thoai',
     ...mutate,
-    params('conversationId'),
+    params('ma_hoi_thoai'),
     controller.remove,
   );
   router.post(
-    '/conversations/:conversationId/questions',
+    '/conversations/:ma_hoi_thoai/questions',
     ...mutate,
     limit,
-    params('conversationId'),
+    params('ma_hoi_thoai'),
     validate(schemas.askQuestion),
     controller.ask,
   );

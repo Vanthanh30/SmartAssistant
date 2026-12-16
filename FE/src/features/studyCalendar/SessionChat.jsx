@@ -13,17 +13,17 @@ export function SessionChat({
   onClose,
 }) {
   const client = useQueryClient(),
-    key = ["session-conversation", auth.user.id, session.id];
+    key = ["session-conversation", auth.user.ma_nguoi_dung, session.ma_buoi_hoc];
   const getConversation = async (newConversation = false) => {
     try {
       return await calendarWrite(
-        `/lich-hoc/${session.id}/hoi-thoai`,
+        `/lich-hoc/${session.ma_buoi_hoc}/hoi-thoai`,
         { newConversation },
         auth.csrfToken,
       );
     } catch (error) {
       if (error.status === 404) {
-        await api(`/lich-hoc/${session.id}`);
+        await api(`/lich-hoc/${session.ma_buoi_hoc}`);
         throw new Error(
           "Backend chưa nạp API hỏi đáp buổi học. Khởi động lại BE đang chạy để bật tính năng này.",
           { cause: error },
@@ -42,7 +42,7 @@ export function SessionChat({
     mutationFn: () => getConversation(true),
     onSuccess: (data) => client.setQueryData(key, data),
   });
-  const documents = [...new Set(lesson.resources.map((r) => r.documentId))];
+  const documents = [...new Set(lesson.resources.map((r) => r.ma_tai_lieu))];
   return (
     <aside
       className="session-chat"
@@ -61,8 +61,8 @@ export function SessionChat({
         <ul>
           {lesson.resources.map((r, i) => (
             <li key={i}>
-              {r.fileName} · trang {r.pageFrom}
-              {r.pageTo === r.pageFrom ? "" : `–${r.pageTo}`}
+              {r.ten_tai_lieu} · trang {r.trang_bat_dau}
+              {r.trang_ket_thuc === r.trang_bat_dau ? "" : `–${r.trang_ket_thuc}`}
             </li>
           ))}
         </ul>
@@ -78,12 +78,12 @@ export function SessionChat({
         <p role="status">Đang mở hội thoại mới…</p>
       ) : (
         <ChatPanel
-          key={conversation.data.id}
-          courseId={session.courseId}
-          readyDocumentCount={documents.length}
-          documentIds={documents}
-          sessionId={session.id}
-          fixedConversationId={conversation.data.id}
+          key={conversation.data.ma_hoi_thoai}
+          ma_mon_hoc={session.ma_mon_hoc}
+          so_tai_lieu_san_sang={documents.length}
+          danh_sach_ma_tai_lieu={documents}
+          ma_buoi_hoc={session.ma_buoi_hoc}
+          fixedConversationId={conversation.data.ma_hoi_thoai}
           readingPage={readingPage}
           externalQuestion={externalQuestion}
           onExternalQuestionHandled={onExternalQuestionHandled}

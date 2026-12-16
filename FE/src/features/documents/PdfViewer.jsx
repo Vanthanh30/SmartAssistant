@@ -1,6 +1,7 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { getDocument, GlobalWorkerOptions } from "pdfjs-dist";
-import workerUrl from "pdfjs-dist/build/pdf.worker.mjs?url";
+import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useAuth } from "../auth/useAuth.js";
+import { acquirePdfDocument } from "./pdfDocument.js";
 import {
   ChevronLeft,
   ChevronRight,
@@ -11,63 +12,56 @@ import {
 import { pdfContent } from "./api.js";
 import { Modal } from "../../components/Modal.jsx";
 import { Button } from "../../components/ui/Button.jsx";
+import { useResettableState } from "../../lib/useResettableState.js";
 
-GlobalWorkerOptions.workerSrc = workerUrl;
-const assets = `${import.meta.env.BASE_URL}pdfjs/`;
 const ZOOM_STEPS = [0.75, 1, 1.25, 1.5, 1.75, 2];
 
 export function PdfViewer({
   document,
   initialPage = 1,
-  pageFrom = 1,
-  pageTo,
+  trang_bat_dau = 1,
+  trang_ket_thuc,
   loadContent = pdfContent,
   compact = false,
   onPageChange,
 }) {
+  const client = useQueryClient();
+  const { data: auth } = useAuth();
+  const owner = auth?.user.ma_nguoi_dung;
+  const sizeBytes = document.sizeBytes;
   const canvas = useRef(null);
   const baseMetricsRef = useRef(null);
   const [expanded, setExpanded] = useState(false);
   const [pdf, setPdf] = useState(null);
   const [page, setPage] = useState(initialPage);
-  const [pageInput, setPageInput] = useState(String(initialPage));
+  const [pageInput, setPageInput] = useResettableState(String(page), page);
   const [zoom, setZoom] = useState(1);
-  const [hasRendered, setHasRendered] = useState(false);
   const [pageBusy, setPageBusy] = useState(false);
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
+  const sourceKey = useMemo(
+    () => ({ ma_tai_lieu: document.ma_tai_lieu, initialPage, trang_bat_dau, trang_ket_thuc, retry, loadContent }),
+    [document.ma_tai_lieu, initialPage, trang_bat_dau, trang_ket_thuc, retry, loadContent],
+  );
+  const [hasRendered, setHasRendered] = useResettableState(false, sourceKey);
+  const notifyPageChange = useEffectEvent((nextPage) => onPageChange?.(nextPage));
 
   useEffect(() => {
-    setPageInput(String(page));
-    onPageChange?.(page);
+    notifyPageChange(page);
   }, [page]);
 
   useEffect(() => {
-    const abort = new AbortController();
-    let task;
+    const reader = acquirePdfDocument(client, owner, { ma_tai_lieu: document.ma_tai_lieu, sizeBytes }, loadContent);
     let disposed = false;
     baseMetricsRef.current = null;
-    setHasRendered(false);
     (async () => {
       try {
-        const response = await loadContent(document.id, abort.signal);
-        const bytes = new Uint8Array(await response.arrayBuffer());
-        if (disposed) return;
-        task = getDocument({
-          data: bytes,
-          isEvalSupported: false,
-          useSystemFonts: true,
-          standardFontDataUrl: assets + "standard_fonts/",
-          cMapUrl: assets + "cmaps/",
-          cMapPacked: true,
-          wasmUrl: assets + "wasm/",
-        });
-        const loaded = await task.promise;
+        const loaded = await reader.promise;
         if (!disposed) {
-          const first = Math.min(Math.max(1, pageFrom), loaded.numPages);
+          const first = Math.min(Math.max(1, trang_bat_dau), loaded.numPages);
           const last = Math.max(
             first,
-            Math.min(pageTo || loaded.numPages, loaded.numPages),
+            Math.min(trang_ket_thuc || loaded.numPages, loaded.numPages),
           );
           setPage(Math.max(first, Math.min(initialPage, last)));
           setPdf(loaded);
@@ -81,27 +75,26 @@ export function PdfViewer({
     })();
     return () => {
       disposed = true;
-      abort.abort();
-      void task?.destroy();
+      reader.release();
     };
-  }, [document.id, initialPage, pageFrom, pageTo, retry, loadContent]);
+  }, [client, owner, document.ma_tai_lieu, sizeBytes, initialPage, trang_bat_dau, trang_ket_thuc, retry, loadContent]);
 
   // Instant 0ms GPU CSS dimension update when zooming so there is zero stutter
   useLayoutEffect(() => {
     const metrics = baseMetricsRef.current;
     const element = canvas.current;
     if (!metrics || !element) return;
-    const expectedKey = `${document.id}:${page}:${expanded ? 1 : 0}`;
+    const expectedKey = `${document.ma_tai_lieu}:${page}:${expanded ? 1 : 0}`;
     if (metrics.key !== expectedKey) return;
     element.style.width = `${Math.round(metrics.fitWidth * zoom)}px`;
     element.style.height = `${Math.round(metrics.fitHeight * zoom)}px`;
-  }, [zoom, document.id, page, expanded]);
+  }, [zoom, document.ma_tai_lieu, page, expanded]);
 
   useEffect(() => {
     if (!pdf) return;
     let disposed = false;
     let render;
-    const metricsKey = `${document.id}:${page}:${expanded ? 1 : 0}`;
+    const metricsKey = `${document.ma_tai_lieu}:${page}:${expanded ? 1 : 0}`;
     const isZoomOnly = baseMetricsRef.current?.key === metricsKey;
 
     const timer = setTimeout(
@@ -184,14 +177,14 @@ export function PdfViewer({
       clearTimeout(timer);
       render?.cancel();
     };
-  }, [pdf, page, expanded, zoom, document.id]);
+  }, [pdf, page, expanded, zoom, document.ma_tai_lieu, setHasRendered]);
 
   const firstPage = pdf
-    ? Math.min(Math.max(1, pageFrom), pdf.numPages)
-    : Math.max(1, pageFrom);
+    ? Math.min(Math.max(1, trang_bat_dau), pdf.numPages)
+    : Math.max(1, trang_bat_dau);
   const lastPage = pdf
-    ? Math.max(firstPage, Math.min(pageTo || pdf.numPages, pdf.numPages))
-    : pageTo || Infinity;
+    ? Math.max(firstPage, Math.min(trang_ket_thuc || pdf.numPages, pdf.numPages))
+    : trang_ket_thuc || Infinity;
 
   const navigate = (next) => {
     const clamped = Math.max(firstPage, Math.min(next, lastPage));
@@ -362,8 +355,8 @@ export function PdfViewer({
   );
 
   return (
-    <section className="pdf-viewer" aria-label={`Xem PDF ${document.fileName}`}>
-      {!compact && <h3>{document.fileName}</h3>}
+    <section className="pdf-viewer" aria-label={`Xem PDF ${document.ten_tai_lieu}`}>
+      {!compact && <h3>{document.ten_tai_lieu}</h3>}
       {!expanded && content}
       <Modal
         open={expanded}
@@ -372,7 +365,7 @@ export function PdfViewer({
           setHasRendered(false);
           setExpanded(value);
         }}
-        title={document.fileName}
+        title={document.ten_tai_lieu}
         className="pdf-expanded-modal"
       >
         <div className="actions">

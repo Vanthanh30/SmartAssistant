@@ -17,8 +17,9 @@ import { Layers, ExternalLink, Trash2, ArrowRight } from 'lucide-react';
 
 import { KnowledgeScope } from './KnowledgeScope.jsx';
 import { outlineLeaves, outlineScopePayload } from './outlineScope.js';
+import { QUIZ_ANSWER_MODES, quizModePresentation } from './quizPresentation.js';
 
-export function StudyPanel({ courseId }) {
+export function StudyPanel({ ma_mon_hoc }) {
   const { data: auth } = useAuth();
   const supportsScopedStudy = auth.schemaVersion === 16;
   const client = useQueryClient();
@@ -37,35 +38,38 @@ export function StudyPanel({ courseId }) {
   const [documentSearch, setDocumentSearch] = useState('');
   const [selected, setSelected] = useState([]);
   const [kind, setKind] = useState('quiz');
+  const [quizAnswerMode, setQuizAnswerMode] = useState('choice');
+  const quizPresentation = quizModePresentation(quizAnswerMode);
+  const minimumCount = kind === 'quiz' ? quizPresentation.minimumCount : 1;
   const [title, setTitle] = useState('');
   const [count, setCount] = useState(5);
   const [unitSelection, setUnitSelection] = useState({ fingerprint: null, ids: [] });
   const documentSelectionTouched = useRef(false);
   const [deleting, setDeleting] = useState(null);
   const request = useRef(null);
-  const key = ['learning', 'list', auth.user.id, courseId];
+  const key = ['learning', 'list', auth.user.ma_nguoi_dung, ma_mon_hoc];
   const sets = useQuery({
     queryKey: [...key, page],
-    queryFn: ({ signal }) => listSets(courseId, page, signal),
+    queryFn: ({ signal }) => listSets(ma_mon_hoc, page, signal),
     retry: false,
   });
   const documents = useQuery({
-    queryKey: ['learning', 'documents', auth.user.id, courseId],
-    queryFn: ({ signal }) => listStudyDocuments(courseId, signal),
+    queryKey: ['learning', 'documents', auth.user.ma_nguoi_dung, ma_mon_hoc],
+    queryFn: ({ signal }) => listStudyDocuments(ma_mon_hoc, signal),
     retry: false,
     enabled: !openedSet,
     refetchInterval: 15000,
   });
   const policy = useQuery({
-    queryKey: ['learning', 'policy', auth.user.id, courseId],
-    queryFn: ({ signal }) => getLearningPolicy(courseId, signal),
+    queryKey: ['learning', 'policy', auth.user.ma_nguoi_dung, ma_mon_hoc],
+    queryFn: ({ signal }) => getLearningPolicy(ma_mon_hoc, signal),
     staleTime: 30000,
     retry: false,
   });
   const maxDocuments = policy.data?.maxDocuments;
-  const readyDocs = (documents.data || []).filter((doc) => doc.status === 'ready');
+  const readyDocs = (documents.data || []).filter((doc) => doc.trang_thai === 'ready');
   const readyIds = readyDocs
-    .map((doc) => doc.id)
+    .map((doc) => doc.ma_tai_lieu)
     .sort()
     .join(',');
   useEffect(() => {
@@ -79,7 +83,7 @@ export function StudyPanel({ courseId }) {
   }, [readyIds, maxDocuments]);
   const documentPageSize = 12;
   const filteredDocuments = (documents.data || []).filter((doc) =>
-    doc.fileName.toLocaleLowerCase().includes(documentSearch.trim().toLocaleLowerCase()),
+    doc.ten_tai_lieu.toLocaleLowerCase().includes(documentSearch.trim().toLocaleLowerCase()),
   );
   const lastDocumentPage = Math.max(1, Math.ceil(filteredDocuments.length / documentPageSize));
   const currentDocumentPage = Math.min(documentPage, lastDocumentPage);
@@ -97,16 +101,16 @@ export function StudyPanel({ courseId }) {
     queryKey: [
       'learning',
       'outline',
-      auth.user.id,
-      courseId,
+      auth.user.ma_nguoi_dung,
+      ma_mon_hoc,
       [...selected].sort(),
       documents.data
-        ?.filter((doc) => selected.includes(doc.id))
-        .map((doc) => [doc.id, doc.updatedAt]),
+        ?.filter((doc) => selected.includes(doc.ma_tai_lieu))
+        .map((doc) => [doc.ma_tai_lieu, doc.ngay_xu_ly]),
     ],
     queryFn: ({ signal }) =>
       getStudyOutline(
-        courseId,
+        ma_mon_hoc,
         [...selected].sort(),
         auth.csrfToken,
         signal,
@@ -142,12 +146,12 @@ export function StudyPanel({ courseId }) {
   }
 
   const create = useMutation({
-    mutationFn: (body) => createSet(courseId, body, auth.csrfToken),
+    mutationFn: (body) => createSet(ma_mon_hoc, body, auth.csrfToken),
     retry: false,
     onSuccess: (set) => {
       request.current = null;
       client.invalidateQueries({ queryKey: key });
-      openSet(set.id);
+      openSet(set.ma_bai_on_tap);
     },
   });
   const remove = useMutation({
@@ -162,10 +166,11 @@ export function StudyPanel({ courseId }) {
   function submit(event) {
     event.preventDefault();
     const payload = {
-      kind,
-      title: title.trim().normalize('NFC'),
+      loai_bai: kind,
+      quizAnswerMode: kind === 'quiz' ? quizAnswerMode : 'choice',
+      ten_bai_on_tap: title.trim().normalize('NFC'),
       count: Number(count),
-      documentIds: [...selected].sort(),
+      danh_sach_ma_tai_lieu: [...selected].sort(),
       ...(auth.schemaVersion === 16 ? { generationMode: 'ai', forceNew: true } : {}),
       ...(supportsScopedStudy && outline.data
         ? outlineScopePayload(outline.data, selectedUnitIds)
@@ -190,7 +195,7 @@ export function StudyPanel({ courseId }) {
         >
           ← Bộ học của môn
         </Button>
-        <StudyContent key={openedSet} setId={openedSet} embedded />
+        <StudyContent key={openedSet} ma_bai_on_tap={openedSet} embedded />
       </div>
     );
   return (
@@ -216,7 +221,7 @@ export function StudyPanel({ courseId }) {
             <label>
               Loại bộ học
               <select value={kind} onChange={(e) => setKind(e.target.value)}>
-                <option value="quiz">Quiz trắc nghiệm</option>
+                <option value="quiz">Quiz</option>
                 <option value="flashcards">Flashcard</option>
               </select>
             </label>
@@ -225,14 +230,23 @@ export function StudyPanel({ courseId }) {
               <input
                 type="number"
                 required
-                min={1}
+                min={minimumCount}
                 max={29}
                 aria-describedby="study-count-hint"
                 value={count}
                 onChange={(e) => setCount(e.target.value)}
               />
-              <small id="study-count-hint">Từ 1 đến 29</small>
+              <small id="study-count-hint">Từ {minimumCount} đến 29</small>
             </label>
+            {kind === 'quiz' && <label>
+              Cách trả lời quiz
+              <select value={quizAnswerMode} onChange={(e) => setQuizAnswerMode(e.target.value)}>
+                {QUIZ_ANSWER_MODES.map((mode) => (
+                  <option key={mode.value} value={mode.value}>{mode.optionLabel}</option>
+                ))}
+              </select>
+              {quizPresentation.hint && <small>{quizPresentation.hint}</small>}
+            </label>}
           </div>
           <p>
             Đã chọn {selected.length}/{readyDocs.length} tài liệu sẵn sàng
@@ -272,26 +286,26 @@ export function StudyPanel({ courseId }) {
                   </p>
                 ) : (
                   visibleDocuments.map((doc) => (
-                    <label key={doc.id}>
+                    <label key={doc.ma_tai_lieu}>
                       <input
                         type="checkbox"
-                        checked={selected.includes(doc.id)}
+                        checked={selected.includes(doc.ma_tai_lieu)}
                         disabled={
-                          !selected.includes(doc.id) &&
-                          (doc.status !== 'ready' ||
+                          !selected.includes(doc.ma_tai_lieu) &&
+                          (doc.trang_thai !== 'ready' ||
                             !maxDocuments ||
                             selected.length >= maxDocuments)
                         }
                         onChange={(e) => {
                           documentSelectionTouched.current = true;
                           setSelected((ids) =>
-                            e.target.checked ? [...ids, doc.id] : ids.filter((id) => id !== doc.id),
+                            e.target.checked ? [...ids, doc.ma_tai_lieu] : ids.filter((id) => id !== doc.ma_tai_lieu),
                           );
                           setSelectedUnitIds([]);
                         }}
                       />
-                      {doc.fileName}{' '}
-                      <small>({doc.status === 'ready' ? 'Sẵn sàng' : doc.status})</small>
+                      {doc.ten_tai_lieu}{' '}
+                      <small>({doc.trang_thai === 'ready' ? 'Sẵn sàng' : doc.trang_thai})</small>
                     </label>
                   ))
                 )}
@@ -316,7 +330,7 @@ export function StudyPanel({ courseId }) {
                   disabled={!maxDocuments || !readyDocs.length}
                   onClick={() => {
                     documentSelectionTouched.current = true;
-                    setSelected(readyDocs.slice(0, maxDocuments).map((doc) => doc.id));
+                    setSelected(readyDocs.slice(0, maxDocuments).map((doc) => doc.ma_tai_lieu));
                   }}
                 >
                   Chọn tất cả sẵn sàng
@@ -412,39 +426,39 @@ export function StudyPanel({ courseId }) {
           <>
             <ul className="study-saved-cards">
               {sets.data.data.map((set) => (
-                <li key={set.id} className="study-saved-card">
+                <li key={set.ma_bai_on_tap} className="study-saved-card">
                   <button
                     type="button"
                     className="study-saved-card-main"
-                    onClick={() => openSet(set.id)}
+                    onClick={() => openSet(set.ma_bai_on_tap)}
                   >
                     <div className="session-saved-item-top">
                       <span
-                        className={`session-saved-kind ${set.kind === 'quiz' ? 'is-quiz' : 'is-flashcards'}`}
+                        className={`session-saved-kind ${set.loai_bai === 'quiz' ? 'is-quiz' : 'is-flashcards'}`}
                       >
-                        {set.kind === 'quiz' ? 'Quiz' : 'Flashcard'}
+                        {set.loai_bai === 'quiz' ? quizModePresentation(set.quizAnswerMode).label : 'Flashcard'}
                       </span>
-                      <strong className="study-saved-card-title" title={set.title}>{set.title}</strong>
+                      <strong className="study-saved-card-title" title={set.ten_bai_on_tap}>{set.ten_bai_on_tap}</strong>
                     </div>
                     <div className="session-saved-meta">
                       <span>
-                        {set.itemCount} {set.kind === 'quiz' ? 'câu' : 'thẻ'}
+                        {set.so_cau_hoi} {set.loai_bai === 'quiz' ? 'câu' : 'thẻ'}
                       </span>
                       <span>·</span>
-                      <span>{set.sourceCount} trích đoạn</span>
+                      <span>{set.knowledgeScope === 'general' ? 'Kiến thức bổ sung ngoài tài liệu' : `${set.so_nguon} trích đoạn`}</span>
                       <span>·</span>
                       <span>
-                        {set.completedAttempts > 0
-                          ? `Đã ôn ${set.completedAttempts} lượt`
+                        {set.so_lan_hoan_thanh > 0
+                          ? `Đã ôn ${set.so_lan_hoan_thanh} lượt`
                           : 'Chưa làm'}
                       </span>
-                      {set.latestScore != null && (
+                      {set.diem_gan_nhat != null && (
                         <>
                           <span>·</span>
                           <span
-                            className={`session-saved-score ${set.latestScore >= 70 ? 'is-pass' : ''}`}
+                            className={`session-saved-score ${set.diem_gan_nhat >= 70 ? 'is-pass' : ''}`}
                           >
-                            Gần nhất: {set.latestScore}%
+                            Gần nhất: {set.diem_gan_nhat}%
                             {set.scoreDelta != null && set.scoreDelta !== 0
                               ? ` (${set.scoreDelta > 0 ? '+' : ''}${set.scoreDelta}%)`
                               : ''}
@@ -457,15 +471,15 @@ export function StudyPanel({ courseId }) {
                     <button
                       type="button"
                       className="study-saved-action-btn is-open"
-                      onClick={() => openSet(set.id)}
+                      onClick={() => openSet(set.ma_bai_on_tap)}
                     >
                       Mở <ArrowRight size={14} />
                     </button>
                     <Link
                       className="study-saved-action-btn"
-                      to={`/app/learning/${set.id}`}
+                      to={`/app/learning/${set.ma_bai_on_tap}`}
                       title="Mở ở trang riêng toàn màn hình"
-                      aria-label={`Mở trang riêng cho ${set.title}`}
+                      aria-label={`Mở trang riêng cho ${set.ten_bai_on_tap}`}
                     >
                       <ExternalLink size={15} />
                     </Link>
@@ -473,7 +487,7 @@ export function StudyPanel({ courseId }) {
                       type="button"
                       className="study-saved-action-btn is-danger"
                       title="Xóa bộ học"
-                      aria-label={`Xóa ${set.title}`}
+                      aria-label={`Xóa ${set.ten_bai_on_tap}`}
                       onClick={() => {
                         remove.reset();
                         setDeleting(set);
@@ -511,13 +525,13 @@ export function StudyPanel({ courseId }) {
           if (!open && !remove.isPending) setDeleting(null);
         }}
       >
-        <p>{deleting?.title}</p>
+        <p>{deleting?.ten_bai_on_tap}</p>
         {remove.isError && <p role="alert">{remove.error.message}</p>}
         <div className="study-actions">
           <Button disabled={remove.isPending} onClick={() => setDeleting(null)}>
             Hủy
           </Button>
-          <Button disabled={remove.isPending} onClick={() => remove.mutate(deleting.id)}>
+          <Button disabled={remove.isPending} onClick={() => remove.mutate(deleting.ma_bai_on_tap)}>
             {remove.isPending ? 'Đang xóa…' : 'Xác nhận xóa'}
           </Button>
         </div>

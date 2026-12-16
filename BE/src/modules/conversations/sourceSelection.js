@@ -21,7 +21,7 @@ export function definitionRecovery(question, sources) {
   );
   const selected = new Map();
   for (const source of sources) {
-    for (const block of (source.content || '').split(/\n\s*\n/)) {
+    for (const block of (source.noi_dung || '').split(/\n\s*\n/)) {
       // Do not remove layout evidence before checking it.
       if (/[\t|\uE000-\uF8FF]|\S {3,}\S/u.test(block)) continue;
       const text = cleanDocumentText(block);
@@ -29,22 +29,27 @@ export function definitionRecovery(question, sources) {
         const quote = passage.replace(/^(?:Khái niệm|Định nghĩa)\s*:?\s*/iu, '').trim();
         if (quote.length < 30 || quote.length > 650 || !/[.!]$/.test(quote)) continue;
         if (/[?=≈∝]|https?:/iu.test(quote) || !start.test(normalizeConceptText(quote))) continue;
-        if (!selected.has(source.documentId)) selected.set(source.documentId, { source, quote });
+        if (!selected.has(source.ma_tai_lieu)) selected.set(source.ma_tai_lieu, { source, quote });
       }
     }
   }
   if (!selected.size) return null;
   const passages = [...selected.values()];
-  const distinct = [...new Map(passages.map(passage => [normalizePassage(passage.quote), passage])).values()];
+  const distinct = [
+    ...new Map(passages.map((passage) => [normalizePassage(passage.quote), passage])).values(),
+  ];
   return {
-    status: 'answered',
+    trang_thai: 'answered',
     model: 'document-extractive',
-    verification: 'chưa kiểm chứng',
-    answer: distinct
+    ket_qua_kiem_chung: 'chưa kiểm chứng',
+    noi_dung_tra_loi: distinct
       .map(({ quote }, i) => (distinct.length > 1 ? `Nguồn ${i + 1}: ${quote}` : quote))
       .join('\n\n'),
     sources: passages.map(({ source }) => source),
-    evidence: passages.map(({ source, quote }) => ({ chunkId: source.chunkId, quote })),
+    evidence: passages.map(({ source, quote }) => ({
+      ma_doan_tai_lieu: source.ma_doan_tai_lieu,
+      quote,
+    })),
   };
 }
 
@@ -52,15 +57,18 @@ export function definitionRecovery(question, sources) {
 // from a single PDF. Context expansion groups stay together when budgeted.
 export function synthesisSources(question, sources) {
   const definitions = new Set(
-    (definitionRecovery(question, sources)?.sources || []).map((s) => s.chunkId),
+    (definitionRecovery(question, sources)?.sources || []).map((s) => s.ma_doan_tai_lieu),
   );
   const documents = new Map();
   for (const source of sources) {
-    if (!documents.has(source.documentId)) documents.set(source.documentId, []);
-    documents.get(source.documentId).push(source);
+    if (!documents.has(source.ma_tai_lieu)) documents.set(source.ma_tai_lieu, []);
+    documents.get(source.ma_tai_lieu).push(source);
   }
   for (const chunks of documents.values())
-    chunks.sort((a, b) => Number(definitions.has(b.chunkId)) - Number(definitions.has(a.chunkId)));
+    chunks.sort(
+      (a, b) =>
+        Number(definitions.has(b.ma_doan_tai_lieu)) - Number(definitions.has(a.ma_doan_tai_lieu)),
+    );
   const ordered = [];
   for (let i = 0; ordered.length < sources.length; i++)
     for (const chunks of documents.values()) if (chunks[i]) ordered.push(chunks[i]);
@@ -70,27 +78,39 @@ export function synthesisSources(question, sources) {
 // Spend the generation budget on new evidence, not on copies from another PDF.
 // Keep continuation units intact and retain every origin for selected passages.
 export function selectSynthesisContext(question, sources, maxUnits = 4) {
-  const ordered = synthesisSources(question, sources), groups = groupSources(ordered);
+  const ordered = synthesisSources(question, sources),
+    groups = groupSources(ordered);
   const units = new Map();
   for (const source of ordered) {
-    const key = `${source.documentId}:${source.contextGroup || source.chunkId}`;
+    const key = `${source.ma_tai_lieu}:${source.contextGroup || source.ma_doan_tai_lieu}`;
     if (!units.has(key)) units.set(key, new Set());
-    for (const group of groups) if (group.origins.some(o => o.chunkId === source.chunkId)) units.get(key).add(group.id);
+    for (const group of groups)
+      if (group.origins.some((o) => o.ma_doan_tai_lieu === source.ma_doan_tai_lieu))
+        units.get(key).add(group.id);
   }
-  const terms = new Set(questionTopic(question)), selected = new Set(), chosen = [];
+  const terms = new Set(questionTopic(question)),
+    selected = new Set(),
+    chosen = [];
   const remaining = [...units.values()];
   while (remaining.length && chosen.length < maxUnits) {
-    const ranked = remaining.map((ids, index) => ({ ids, index, gain: groups.reduce((sum, group) => {
-      if (!ids.has(group.id) || selected.has(group.id)) return sum;
-      const words = new Set(questionTopic(group.text));
-      const relevance = [...terms].filter(term => words.has(term)).length / Math.max(1, terms.size);
-      return sum + Math.min(group.text.length, 800) * (1 + relevance * 4);
-    }, 0) })).sort((a, b) => b.gain - a.gain || a.index - b.index);
+    const ranked = remaining
+      .map((ids, index) => ({
+        ids,
+        index,
+        gain: groups.reduce((sum, group) => {
+          if (!ids.has(group.id) || selected.has(group.id)) return sum;
+          const words = new Set(questionTopic(group.text));
+          const relevance =
+            [...terms].filter((term) => words.has(term)).length / Math.max(1, terms.size);
+          return sum + Math.min(group.text.length, 800) * (1 + relevance * 4);
+        }, 0),
+      }))
+      .sort((a, b) => b.gain - a.gain || a.index - b.index);
     if (!ranked[0]?.gain) break;
     const next = ranked[0];
     chosen.push([...next.ids]);
     for (const id of next.ids) selected.add(id);
     remaining.splice(next.index, 1);
   }
-  return { groups, units: chosen, limited: groups.some(group => !selected.has(group.id)) };
+  return { groups, units: chosen, limited: groups.some((group) => !selected.has(group.id)) };
 }

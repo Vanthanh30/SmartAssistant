@@ -1,4 +1,5 @@
 import mysql from 'mysql2/promise';
+import { normalizeStoredFields } from '../shared/storedFieldNames.js';
 export function createPool(config) {
   const pool = mysql.createPool({
     host: config.DB_HOST,
@@ -12,6 +13,11 @@ export function createPool(config) {
     bigNumberStrings: true,
     connectionLimit: 10,
     connectTimeout: 5000,
+    typeCast(field, next) {
+      if (field.type !== 'JSON') return next();
+      const value = field.string('utf8');
+      return value === null ? null : normalizeStoredFields(JSON.parse(value));
+    },
   });
   pool.on('connection', (connection) =>
     connection.query("SET time_zone = '+00:00'", (error) => {

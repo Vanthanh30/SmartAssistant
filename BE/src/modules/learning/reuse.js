@@ -5,15 +5,19 @@ export function learningFingerprint(input, snapshot, config) {
   return createHash('sha256')
     .update(
       JSON.stringify([
-        'hybrid-learning-v2',
+        'hybrid-learning-v3',
         ...(input.topic || input.topics ? ['focused-practice-v2'] : []),
         config.LLM_PROVIDER,
         config.LLM_MODEL,
         config.GEMINI_THINKING_LEVEL,
         config.LLM_MAX_OUTPUT_TOKENS,
-        input.kind,
+        input.loai_bai,
+        input.quizAnswerMode || 'choice',
+        input.sourceMode || 'documents',
+        snapshot.supplemental || null,
+        snapshot.sessionScopeHash || null,
         input.count,
-        input.title || '',
+        input.ten_bai_on_tap || '',
         input.outlineFingerprint,
         input.unitIds ? [...input.unitIds].sort() : null,
         ...(input.topic ? ['topic', input.topic.normalize('NFC').toLocaleLowerCase('vi')] : []),
@@ -25,31 +29,31 @@ export function learningFingerprint(input, snapshot, config) {
                 .sort(),
             ]
           : []),
-        ...(input.sessionId ? ['session', input.sessionId] : []),
+        ...(input.ma_buoi_hoc ? ['session', input.ma_buoi_hoc] : []),
         snapshot.documents,
         snapshot.sources.map((s) => [
-          s.documentId,
-          s.chunkId,
-          s.chunkOrder,
-          s.content,
+          s.ma_tai_lieu,
+          s.ma_doan_tai_lieu,
+          s.thu_tu_doan,
+          s.noi_dung,
           s.sourceStart,
-          s.pageFrom,
-          s.pageTo,
+          s.trang_bat_dau,
+          s.trang_ket_thuc,
           s.pageMap,
           s.learningRanges,
-          s.fileName,
+          s.ten_tai_lieu,
         ]),
       ]),
     )
     .digest('hex');
 }
 
-export async function withLearningLock(pool, owner, fingerprint, work) {
+export async function withLearningLock(pool, ma_nguoi_dung, fingerprint, work) {
   const db = await pool.getConnection();
   const name =
     'learning:' +
     createHash('sha256')
-      .update(owner + ':' + fingerprint)
+      .update(ma_nguoi_dung + ':' + fingerprint)
       .digest('hex')
       .slice(0, 48);
   let acquired = false;

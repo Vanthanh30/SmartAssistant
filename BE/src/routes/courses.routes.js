@@ -19,9 +19,9 @@ export function courseRoutes(pool, auth, config) {
   const mutate = [requireOrigin(config), requireCsrf];
   router.get('/', validate(courseQuerySchema, 'query', 'filters'), controller.list);
   router.post('/', ...mutate, validate(courseCreateSchema), controller.create);
-  router.get('/:courseId', validate(courseIdSchema, 'params', 'ids'), controller.get);
+  router.get('/:ma_mon_hoc', validate(courseIdSchema, 'params', 'ids'), controller.get);
   router.patch(
-    '/:courseId',
+    '/:ma_mon_hoc',
     ...mutate,
     validate(courseIdSchema, 'params', 'ids'),
     validate(coursePatchSchema),
@@ -29,7 +29,7 @@ export function courseRoutes(pool, auth, config) {
   );
   if (config.DB_SCHEMA_VERSION === 16)
     router.delete(
-      '/:courseId',
+      '/:ma_mon_hoc',
       ...mutate,
       validate(courseIdSchema, 'params', 'ids'),
       controller.remove,

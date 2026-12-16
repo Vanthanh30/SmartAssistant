@@ -6,14 +6,14 @@ export function DocumentScopeFields({ value, onChange }) {
   if (auth?.schemaVersion !== 16) return null;
   return (
     <CalendarSourcePicker
-      key={value.courseId}
-      courseId={value.courseId}
+      key={value.ma_mon_hoc}
+      ma_mon_hoc={value.ma_mon_hoc}
       scope={
         value.studyScope ||
-        (value.documentId
+        (value.ma_tai_lieu
           ? {
-              documentIds: [value.documentId],
-              pageRange: { from: value.pageFrom || 1, to: value.pageTo || 1 },
+              danh_sach_ma_tai_lieu: [value.ma_tai_lieu],
+              pageRange: { from: value.trang_bat_dau || 1, to: value.trang_ket_thuc || 1 },
             }
           : {})
       }
@@ -21,9 +21,9 @@ export function DocumentScopeFields({ value, onChange }) {
         onChange({
           ...value,
           studyScope,
-          documentId: primary?.id,
-          pageFrom: 1,
-          pageTo: primary?.pageCount || 1,
+          ma_tai_lieu: primary?.ma_tai_lieu,
+          trang_bat_dau: 1,
+          trang_ket_thuc: primary?.so_trang || 1,
         })
       }
     />

@@ -18,12 +18,12 @@ export function KnowledgeScope({ query, selected, onChange, documentCount, legen
   };
   const badge = (node) => {
     const origins = node.origins || node.children.flatMap((child) => child.origins);
-    const count = new Set(origins.map((origin) => origin.documentId)).size;
+    const count = new Set(origins.map((origin) => origin.ma_tai_lieu)).size;
     return (
       <span className="study-topic-page-pill" title={outlineSourceLabel(node, outline.documents)}>
         {count > 1
           ? `${count} nguồn`
-          : `tr. ${Math.min(...origins.map((o) => o.pageFrom))}${Math.max(...origins.map((o) => o.pageTo)) !== Math.min(...origins.map((o) => o.pageFrom)) ? `–${Math.max(...origins.map((o) => o.pageTo))}` : ''}`}
+          : `tr. ${Math.min(...origins.map((o) => o.trang_bat_dau))}${Math.max(...origins.map((o) => o.trang_ket_thuc)) !== Math.min(...origins.map((o) => o.trang_bat_dau)) ? `–${Math.max(...origins.map((o) => o.trang_ket_thuc))}` : ''}`}
       </span>
     );
   };

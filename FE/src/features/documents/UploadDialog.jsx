@@ -6,10 +6,11 @@ import { useAuth } from "../auth/useAuth.js";
 import { startUploads } from "./uploadTasks.js";
 import { FileText, Upload, X } from "lucide-react";
 
-export function UploadDialog({ courseId, limits, onQueued }) {
+export function UploadDialog({ ma_mon_hoc, limits, onQueued, open: controlledOpen, onOpenChange }) {
   const { data: auth } = useAuth();
   const client = useQueryClient();
-  const [open, setOpen] = useState(false);
+  const [localOpen, setLocalOpen] = useState(false);
+  const open = controlledOpen ?? localOpen;
   const [files, setFiles] = useState([]);
   const [dragging, setDragging] = useState(false);
   const [error, setError] = useState("");
@@ -18,7 +19,8 @@ export function UploadDialog({ courseId, limits, onQueued }) {
   const maxBytes = limits?.maxFileBytes ?? 20 * 1024 ** 2;
 
   const changeOpen = (next) => {
-    setOpen(next);
+    if (controlledOpen === undefined) setLocalOpen(next);
+    onOpenChange?.(next);
     setFiles([]);
     setDragging(false);
     setError("");
@@ -63,7 +65,7 @@ export function UploadDialog({ courseId, limits, onQueued }) {
       setError("Hãy chọn hoặc kéo-thả ít nhất một file PDF.");
       return;
     }
-    void startUploads({ files, courseId, userId: auth.user.id, csrfToken: auth.csrfToken, client });
+    void startUploads({ files, ma_mon_hoc, ma_nguoi_dung: auth.user.ma_nguoi_dung, csrfToken: auth.csrfToken, client });
     onQueued?.();
     changeOpen(false);
   };

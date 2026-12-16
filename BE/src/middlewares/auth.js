@@ -19,7 +19,7 @@ export const requireAuth = (service, config) => async (req, res, next) => {
   next();
 };
 export const requireRole = (role) => (req, res, next) => {
-  if (req.auth.user.role !== role)
+  if (req.auth.user.vai_tro !== role)
     throw new AppError(403, 'FORBIDDEN', 'Bạn không có quyền truy cập.');
   next();
 };

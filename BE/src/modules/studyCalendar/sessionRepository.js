@@ -2,7 +2,7 @@ import { tables } from '../../shared/baseRepository.js';
 
 // MySQL result tuples and parameter values are preserved at the persistence boundary.
 export const sessionRepository = {
-  overdue(db, owner, now, { courseId, page = 1 } = {}) {
+  overdue(db, ma_nguoi_dung, now, { ma_mon_hoc, page = 1 } = {}) {
     return db.execute(
       `SELECT b.*, p.dieu_kien_hoc, d.ma_mon_hoc, m.ten_mon_hoc
        FROM buoi_hoc b
@@ -10,31 +10,31 @@ export const sessionRepository = {
        JOIN tai_lieu d USING(ma_tai_lieu)
        JOIN mon_hoc m ON m.ma_mon_hoc = p.ma_mon_hoc AND d.ma_mon_hoc = p.ma_mon_hoc
        WHERE p.ma_nguoi_dung = ? AND m.ma_nguoi_dung = ?
-         AND b.trang_thai = 'đã lên lịch' AND b.ket_thuc_luc <= ?
+         AND b.trang_thai = 'DA_LEN_LICH' AND b.ket_thuc_luc <= ?
          AND JSON_EXTRACT(p.dieu_kien_hoc, CONCAT('$.sessions."', b.ma_buoi_hoc, '".attendance')) IS NULL
-         ${courseId ? 'AND d.ma_mon_hoc = ?' : ''}
+         ${ma_mon_hoc ? 'AND d.ma_mon_hoc = ?' : ''}
        ORDER BY b.bat_dau_luc, b.ma_buoi_hoc LIMIT 51 OFFSET ${Number(page - 1) * 50}`,
-      [owner, owner, now, ...(courseId ? [courseId] : [])],
+      [ma_nguoi_dung, ma_nguoi_dung, now, ...(ma_mon_hoc ? [ma_mon_hoc] : [])],
     );
   },
   range(db, parameters, filters) {
     return db.execute(
-      `SELECT 
+      `SELECT
         b.*,
         p.dieu_kien_hoc,
         p.ma_nguoi_dung,
-        d.ma_mon_hoc 
-      FROM buoi_hoc b 
-      JOIN ke_hoach_hoc p USING(ma_ke_hoach) 
-      JOIN tai_lieu d USING(ma_tai_lieu) 
-      JOIN mon_hoc m ON m.ma_mon_hoc = p.ma_mon_hoc AND d.ma_mon_hoc = p.ma_mon_hoc 
-      WHERE p.ma_nguoi_dung = ? 
-        AND m.ma_nguoi_dung = ? 
-        AND b.bat_dau_luc < ? 
+        d.ma_mon_hoc
+      FROM buoi_hoc b
+      JOIN ke_hoach_hoc p USING(ma_ke_hoach)
+      JOIN tai_lieu d USING(ma_tai_lieu)
+      JOIN mon_hoc m ON m.ma_mon_hoc = p.ma_mon_hoc AND d.ma_mon_hoc = p.ma_mon_hoc
+      WHERE p.ma_nguoi_dung = ?
+        AND m.ma_nguoi_dung = ?
+        AND b.bat_dau_luc < ?
         AND b.ket_thuc_luc > ?
-        ${filters.courseId ? ' AND d.ma_mon_hoc = ?' : ''}
-        ${filters.status ? ' AND b.trang_thai = ?' : ''} 
-      ORDER BY b.bat_dau_luc, b.ma_buoi_hoc 
+        ${filters.ma_mon_hoc ? ' AND d.ma_mon_hoc = ?' : ''}
+        ${filters.trang_thai ? ' AND b.trang_thai = ?' : ''}
+      ORDER BY b.bat_dau_luc, b.ma_buoi_hoc
       LIMIT 501`,
       parameters,
     );
@@ -64,7 +64,7 @@ export const sessionRepository = {
       ngay_ket_thuc,
       so_buoi_mong_muon,
       dieu_kien_hoc,
-      trang_thai: 'đã xác nhận',
+      trang_thai: 'DA_XAC_NHAN',
     });
   },
 
@@ -94,20 +94,20 @@ export const sessionRepository = {
 
   requireReconnect(db, parameters) {
     return tables.googleConnections.updateById(db, parameters[0], {
-      trang_thai: 'cần kết nối lại',
+      trang_thai: 'CAN_KET_NOI_LAI',
     });
   },
 
   findRequestedSessions(db, parameters, ids) {
     return db.execute(
-      `SELECT 
+      `SELECT
         b.*,
         p.dieu_kien_hoc,
-        d.ma_mon_hoc 
-      FROM buoi_hoc b 
-      JOIN ke_hoach_hoc p USING(ma_ke_hoach) 
-      JOIN tai_lieu d USING(ma_tai_lieu) 
-      WHERE b.ma_buoi_hoc IN (${ids.map(() => '?').join(',')}) 
+        d.ma_mon_hoc
+      FROM buoi_hoc b
+      JOIN ke_hoach_hoc p USING(ma_ke_hoach)
+      JOIN tai_lieu d USING(ma_tai_lieu)
+      WHERE b.ma_buoi_hoc IN (${ids.map(() => '?').join(',')})
         AND p.ma_nguoi_dung = ?`,
       parameters,
     );
@@ -133,7 +133,7 @@ export const sessionRepository = {
       bat_dau_luc,
       ket_thuc_luc,
       nhac_truoc_phut,
-      trang_thai: 'đã lên lịch',
+      trang_thai: 'DA_LEN_LICH',
     });
   },
 
@@ -173,102 +173,106 @@ export const sessionRepository = {
 
   bestQuizScore(db, parameters) {
     return db.execute(
-      `SELECT MAX(a.diem) AS best_score
+      `SELECT MAX(a.diem) AS diem_cao_nhat
        FROM lan_lam_bai a
        JOIN bai_on_tap b ON b.ma_bai_on_tap = a.ma_bai_on_tap
        WHERE a.ma_nguoi_dung = ?
-         AND a.trang_thai = 'hoàn thành'
+         AND a.trang_thai = 'HOAN_THANH'
          AND b.loai_bai = 'trắc nghiệm'
-         AND b.trang_thai <> 'đã lưu trữ'
-         AND JSON_UNQUOTE(JSON_EXTRACT(b.cau_hinh_tao, '$.sessionId')) = ?`,
-      parameters,
+         AND b.trang_thai <> 'DA_LUU_TRU'
+         AND COALESCE(
+           JSON_UNQUOTE(JSON_EXTRACT(b.cau_hinh_tao, '$.ma_buoi_hoc')),
+           JSON_UNQUOTE(JSON_EXTRACT(b.cau_hinh_tao, '$.sessionId'))
+         ) = ?
+         AND (? IS NULL OR JSON_UNQUOTE(JSON_EXTRACT(b.cau_hinh_tao, '$.sessionScopeHash')) = ?)`,
+      [parameters[0], parameters[1], parameters[2] || null, parameters[2] || null],
     );
   },
 
-  planNotificationState(db, owner) {
+  planNotificationState(db, ma_nguoi_dung) {
     return tables.plans.find(
       db,
-      { ma_nguoi_dung: owner },
+      { ma_nguoi_dung: ma_nguoi_dung },
       { columns: ['ma_ke_hoach', 'dieu_kien_hoc'], orderBy: 'ma_ke_hoach', forUpdate: true },
     );
   },
 
-  planSessionsForNotifications(db, planId, minEndTime) {
+  planSessionsForNotifications(db, ma_ke_hoach, minEndTime) {
     return db.execute(
-      `SELECT b.*, d.ma_mon_hoc, m.ten_mon_hoc 
-       FROM buoi_hoc b 
-       JOIN tai_lieu d USING(ma_tai_lieu) 
-       JOIN mon_hoc m ON m.ma_mon_hoc = d.ma_mon_hoc 
-       WHERE b.ma_ke_hoach = ? 
+      `SELECT b.*, d.ma_mon_hoc, m.ten_mon_hoc
+       FROM buoi_hoc b
+       JOIN tai_lieu d USING(ma_tai_lieu)
+       JOIN mon_hoc m ON m.ma_mon_hoc = d.ma_mon_hoc
+       WHERE b.ma_ke_hoach = ?
          AND b.ket_thuc_luc >= ?`,
-      [planId, minEndTime],
+      [ma_ke_hoach, minEndTime],
     );
   },
 
   distinctPlanOwnersAfter(pool, after) {
     return pool.execute(
-      `SELECT DISTINCT ma_nguoi_dung 
-       FROM ke_hoach_hoc 
-       WHERE ma_nguoi_dung > ? 
-       ORDER BY ma_nguoi_dung 
+      `SELECT DISTINCT ma_nguoi_dung
+       FROM ke_hoach_hoc
+       WHERE ma_nguoi_dung > ?
+       ORDER BY ma_nguoi_dung
        LIMIT 50`,
       [after],
     );
   },
 
-  upcomingPushSessions(db, planId, from, to) {
+  upcomingPushSessions(db, ma_ke_hoach, from, to) {
     return db.execute(
-      `SELECT b.*, d.ma_mon_hoc, m.ten_mon_hoc 
-       FROM buoi_hoc b 
-       JOIN tai_lieu d USING(ma_tai_lieu) 
-       JOIN mon_hoc m ON m.ma_mon_hoc = d.ma_mon_hoc 
-       WHERE b.ma_ke_hoach = ? 
-         AND b.bat_dau_luc >= ? 
-         AND b.bat_dau_luc <= ? 
-         AND b.trang_thai = 'đã lên lịch' 
+      `SELECT b.*, d.ma_mon_hoc, m.ten_mon_hoc
+       FROM buoi_hoc b
+       JOIN tai_lieu d USING(ma_tai_lieu)
+       JOIN mon_hoc m ON m.ma_mon_hoc = d.ma_mon_hoc
+       WHERE b.ma_ke_hoach = ?
+         AND b.bat_dau_luc >= ?
+         AND b.bat_dau_luc <= ?
+         AND b.trang_thai = 'DA_LEN_LICH'
        ORDER BY b.bat_dau_luc`,
-      [planId, from, to],
+      [ma_ke_hoach, from, to],
     );
   },
 
-  deleteCancelledSession(db, sessionId, owner) {
+  deleteCancelledSession(db, ma_buoi_hoc, ma_nguoi_dung) {
     return db.execute(
-      `DELETE b 
-       FROM buoi_hoc b 
-       JOIN ke_hoach_hoc p USING(ma_ke_hoach) 
-       WHERE b.ma_buoi_hoc = ? 
+      `DELETE b
+       FROM buoi_hoc b
+       JOIN ke_hoach_hoc p USING(ma_ke_hoach)
+       WHERE b.ma_buoi_hoc = ?
          AND p.ma_nguoi_dung = ?`,
-      [sessionId, owner],
+      [ma_buoi_hoc, ma_nguoi_dung],
     );
   },
 
-  findDeletedSessionRequest(db, owner, requestId) {
+  findDeletedSessionRequest(db, ma_nguoi_dung, requestId) {
     return db.execute(
-      `SELECT ma_ke_hoach 
-       FROM ke_hoach_hoc 
-       WHERE ma_nguoi_dung = ? 
-         AND JSON_CONTAINS_PATH(dieu_kien_hoc, 'one', ?) 
+      `SELECT ma_ke_hoach
+       FROM ke_hoach_hoc
+       WHERE ma_nguoi_dung = ?
+         AND JSON_CONTAINS_PATH(dieu_kien_hoc, 'one', ?)
        LIMIT 1`,
-      [owner, `$.deletedSessions."${requestId}"`],
+      [ma_nguoi_dung, `$.deletedSessions."${requestId}"`],
     );
   },
 
-  syncCandidateSessions(pool, owner) {
+  syncCandidateSessions(pool, ma_nguoi_dung) {
     return pool.execute(
-      `SELECT 
+      `SELECT
         b.*,
         p.dieu_kien_hoc,
-        d.ma_mon_hoc 
-      FROM buoi_hoc b 
-      JOIN ke_hoach_hoc p USING(ma_ke_hoach) 
-      JOIN tai_lieu d USING(ma_tai_lieu) 
-      JOIN mon_hoc m ON m.ma_mon_hoc = p.ma_mon_hoc 
-      WHERE p.ma_nguoi_dung = ? 
-        AND m.ma_nguoi_dung = ? 
-        AND d.ma_mon_hoc = p.ma_mon_hoc 
-      ORDER BY b.bat_dau_luc DESC 
+        d.ma_mon_hoc
+      FROM buoi_hoc b
+      JOIN ke_hoach_hoc p USING(ma_ke_hoach)
+      JOIN tai_lieu d USING(ma_tai_lieu)
+      JOIN mon_hoc m ON m.ma_mon_hoc = p.ma_mon_hoc
+      WHERE p.ma_nguoi_dung = ?
+        AND m.ma_nguoi_dung = ?
+        AND d.ma_mon_hoc = p.ma_mon_hoc
+      ORDER BY b.bat_dau_luc DESC
       LIMIT 501`,
-      [owner, owner],
+      [ma_nguoi_dung, ma_nguoi_dung],
     );
   },
 };

@@ -9,7 +9,7 @@ function shorten(value, limit) {
 }
 
 export function learningSetTitle(input, units = []) {
-  if (input.title) return input.title;
+  if (input.ten_bai_on_tap) return input.ten_bai_on_tap;
   const titles = units.length
     ? units.map((unit) => unit.title)
     : input.topics?.length
@@ -18,7 +18,7 @@ export function learningSetTitle(input, units = []) {
         ? [input.topic]
         : [];
   if (!titles.length)
-    return input.kind === 'quiz' ? 'Trắc nghiệm ôn tập từ tài liệu' : 'Thẻ ghi nhớ ôn tập';
+    return input.loai_bai === 'quiz' ? 'Trắc nghiệm ôn tập từ tài liệu' : 'Thẻ ghi nhớ ôn tập';
 
   let topic = titles[0];
   if (units.length > 1) {

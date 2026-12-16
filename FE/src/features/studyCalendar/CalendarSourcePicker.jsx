@@ -6,26 +6,26 @@ import { KnowledgeScope } from '../learning/KnowledgeScope.jsx';
 import { outlineLeaves, outlineScopePayload } from '../learning/outlineScope.js';
 import { Button } from '../../components/ui/Button.jsx';
 
-export function CalendarSourcePicker({ courseId, scope = {}, onChange }) {
+export function CalendarSourcePicker({ ma_mon_hoc, scope = {}, onChange }) {
   const { data: auth } = useAuth();
   const [search, setSearch] = useState('');
   const [settled, setSettled] = useState('');
-  const enabled = auth?.schemaVersion === 16 && !!courseId;
+  const enabled = auth?.schemaVersion === 16 && !!ma_mon_hoc;
   const documents = useQuery({
-    queryKey: ['learning', 'documents', auth?.user.id, courseId],
+    queryKey: ['learning', 'documents', auth?.user.ma_nguoi_dung, ma_mon_hoc],
     enabled,
-    queryFn: ({ signal }) => listStudyDocuments(courseId, signal),
+    queryFn: ({ signal }) => listStudyDocuments(ma_mon_hoc, signal),
     retry: false,
   });
   const policy = useQuery({
-    queryKey: ['learning', 'policy', auth?.user.id, courseId],
+    queryKey: ['learning', 'policy', auth?.user.ma_nguoi_dung, ma_mon_hoc],
     enabled,
-    queryFn: ({ signal }) => getLearningPolicy(courseId, signal),
+    queryFn: ({ signal }) => getLearningPolicy(ma_mon_hoc, signal),
     staleTime: 30000,
     retry: false,
   });
-  const ready = (documents.data || []).filter((doc) => doc.status === 'ready');
-  const ids = scope.documentIds || [];
+  const ready = (documents.data || []).filter((doc) => doc.trang_thai === 'ready');
+  const ids = scope.danh_sach_ma_tai_lieu || [];
   const selectionKey = [...ids].sort().join(',');
   useEffect(() => {
     const timer = setTimeout(() => setSettled(selectionKey), 400);
@@ -35,15 +35,15 @@ export function CalendarSourcePicker({ courseId, scope = {}, onChange }) {
     queryKey: [
       'learning',
       'outline',
-      auth?.user.id,
-      courseId,
+      auth?.user.ma_nguoi_dung,
+      ma_mon_hoc,
       [...ids].sort(),
-      documents.data?.filter((doc) => ids.includes(doc.id)).map((doc) => [doc.id, doc.updatedAt]),
+      documents.data?.filter((doc) => ids.includes(doc.ma_tai_lieu)).map((doc) => [doc.ma_tai_lieu, doc.ngay_xu_ly]),
     ],
     enabled: enabled && !!policy.data && ids.length > 0 && selectionKey === settled,
     queryFn: ({ signal }) =>
       getStudyOutline(
-        courseId,
+        ma_mon_hoc,
         [...ids].sort(),
         auth.csrfToken,
         signal,
@@ -52,13 +52,13 @@ export function CalendarSourcePicker({ courseId, scope = {}, onChange }) {
     staleTime: 120000,
     retry: false,
   });
-  const primary = ready.find((doc) => doc.id === ids[0]);
+  const primary = ready.find((doc) => doc.ma_tai_lieu === ids[0]);
   // An unset initial selection selects the first available PDF. An explicit
   // empty selection stays empty so "Bỏ chọn" never silently selects it again.
   useEffect(() => {
-    if (enabled && scope.documentIds === undefined && ready.length && policy.data)
-      onChange({ documentIds: [ready[0].id] }, ready[0]);
-  }, [enabled, scope.documentIds, ready, policy.data, onChange]);
+    if (enabled && scope.danh_sach_ma_tai_lieu === undefined && ready.length && policy.data)
+      onChange({ danh_sach_ma_tai_lieu: [ready[0].ma_tai_lieu] }, ready[0]);
+  }, [enabled, scope.danh_sach_ma_tai_lieu, ready, policy.data, onChange]);
   const leaves = outlineLeaves(outline.data);
   const selectionCurrent = scope.outlineFingerprint === outline.data?.fingerprint;
   const selected = scope.unitIds
@@ -69,16 +69,16 @@ export function CalendarSourcePicker({ courseId, scope = {}, onChange }) {
       ? []
       : leaves.map((node) => node.id);
   function chooseDocuments(next) {
-    const documentIds = [...new Set(next)].sort();
+    const danh_sach_ma_tai_lieu = [...new Set(next)].sort();
     onChange(
-      { documentIds },
-      ready.find((doc) => doc.id === documentIds[0]),
+      { danh_sach_ma_tai_lieu },
+      ready.find((doc) => doc.ma_tai_lieu === danh_sach_ma_tai_lieu[0]),
     );
   }
   function chooseUnits(unitIds) {
     onChange(
       {
-        documentIds: ids,
+        danh_sach_ma_tai_lieu: ids,
         ...(unitIds.length
           ? outlineScopePayload(outline.data, unitIds)
           : { unitIds: [], outlineFingerprint: outline.data.fingerprint }),
@@ -89,8 +89,8 @@ export function CalendarSourcePicker({ courseId, scope = {}, onChange }) {
   function choosePages(key, value) {
     onChange(
       {
-        documentIds: ids,
-        pageRange: { from: 1, to: primary.pageCount, ...scope.pageRange, [key]: Number(value) },
+        danh_sach_ma_tai_lieu: ids,
+        pageRange: { from: 1, to: primary.so_trang, ...scope.pageRange, [key]: Number(value) },
       },
       primary,
     );
@@ -103,7 +103,7 @@ export function CalendarSourcePicker({ courseId, scope = {}, onChange }) {
     <div className="calendar-source-picker calendar-wide">
       <fieldset>
         <legend>Tài liệu cần học</legend>
-        {!courseId ? (
+        {!ma_mon_hoc ? (
           <p className="hint">Chọn môn học trước.</p>
         ) : documents.isPending || policy.isPending ? (
           <p role="status">Đang tải tài liệu…</p>
@@ -139,7 +139,7 @@ export function CalendarSourcePicker({ courseId, scope = {}, onChange }) {
               <Button
                 disabled={!ready.length}
                 onClick={() =>
-                  chooseDocuments(ready.slice(0, policy.data.maxDocuments).map((doc) => doc.id))
+                  chooseDocuments(ready.slice(0, policy.data.maxDocuments).map((doc) => doc.ma_tai_lieu))
                 }
               >
                 {ready.length > policy.data.maxDocuments
@@ -153,24 +153,24 @@ export function CalendarSourcePicker({ courseId, scope = {}, onChange }) {
             <div className="calendar-source-list">
               {ready
                 .filter((doc) =>
-                  doc.fileName.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()),
+                  doc.ten_tai_lieu.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()),
                 )
                 .map((doc) => (
-                  <label key={doc.id} className="calendar-check">
+                  <label key={doc.ma_tai_lieu} className="calendar-check">
                     <input
                       type="checkbox"
-                      checked={ids.includes(doc.id)}
-                      disabled={!ids.includes(doc.id) && ids.length >= policy.data.maxDocuments}
+                      checked={ids.includes(doc.ma_tai_lieu)}
+                      disabled={!ids.includes(doc.ma_tai_lieu) && ids.length >= policy.data.maxDocuments}
                       onChange={(event) =>
                         chooseDocuments(
                           event.target.checked
-                            ? [...ids, doc.id]
-                            : ids.filter((id) => id !== doc.id),
+                            ? [...ids, doc.ma_tai_lieu]
+                            : ids.filter((id) => id !== doc.ma_tai_lieu),
                         )
                       }
                     />
                     <span>
-                      {doc.fileName} · {doc.pageCount} trang
+                      {doc.ten_tai_lieu} · {doc.so_trang} trang
                     </span>
                   </label>
                 ))}
@@ -191,7 +191,7 @@ export function CalendarSourcePicker({ courseId, scope = {}, onChange }) {
       )}
       {ids.length === 1 && primary && (
         <details className="calendar-page-scope-details">
-          <summary>Chọn riêng khoảng trang · {primary.pageCount} trang</summary>
+          <summary>Chọn riêng khoảng trang · {primary.so_trang} trang</summary>
           <p className="hint">Chọn khoảng trang sẽ thay cho lựa chọn phần kiến thức.</p>
           <div className="calendar-form-grid">
             <label>
@@ -200,7 +200,7 @@ export function CalendarSourcePicker({ courseId, scope = {}, onChange }) {
                 required
                 type="number"
                 min={1}
-                max={primary.pageCount}
+                max={primary.so_trang}
                 value={scope.pageRange?.from || 1}
                 onChange={(event) => choosePages('from', event.target.value)}
               />
@@ -211,8 +211,8 @@ export function CalendarSourcePicker({ courseId, scope = {}, onChange }) {
                 required
                 type="number"
                 min={scope.pageRange?.from || 1}
-                max={primary.pageCount}
-                value={scope.pageRange?.to || primary.pageCount}
+                max={primary.so_trang}
+                value={scope.pageRange?.to || primary.so_trang}
                 onChange={(event) => choosePages('to', event.target.value)}
               />
             </label>

@@ -12,7 +12,7 @@ import '@fontsource/be-vietnam-pro/600.css';
 import '@fontsource/be-vietnam-pro/700.css';
 const client = new QueryClient();
 window.addEventListener('session-expired', () => {
-  const owner=client.getQueryData(sessionKey)?.user.id;if(owner)clearCalendarStorage(owner);
+  const owner=client.getQueryData(sessionKey)?.user.ma_nguoi_dung;if(owner)clearCalendarStorage(owner);
   client.cancelQueries({ queryKey: sessionKey });
   client.setQueryData(sessionKey, null);
   client.removeQueries({ predicate: query => query.queryKey[0] !== 'auth' });

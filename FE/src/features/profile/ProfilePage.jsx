@@ -18,40 +18,40 @@ import { Avatar } from "./Avatar.jsx";
 
 const unifiedSchema = z
   .object({
-    fullName: z
+    ho_ten: z
       .string()
       .transform((v) => v.trim().normalize("NFC"))
       .refine(
         (v) => [...v].length >= 2 && [...v].length <= 100,
         "Họ tên phải có 2–100 ký tự.",
       ),
-    currentPassword: z.string().default(""),
-    newPassword: z.string().default(""),
-    confirmPassword: z.string().default(""),
+    mat_khau_hien_tai: z.string().default(""),
+    mat_khau_moi: z.string().default(""),
+    xac_nhan_mat_khau: z.string().default(""),
   })
   .superRefine((v, ctx) => {
     const wantsPassword = Boolean(
-      v.currentPassword || v.newPassword || v.confirmPassword,
+      v.mat_khau_hien_tai || v.mat_khau_moi || v.xac_nhan_mat_khau,
     );
     if (!wantsPassword) return;
-    if (v.currentPassword.length < 8 || v.currentPassword.length > 72) {
+    if (v.mat_khau_hien_tai.length < 8 || v.mat_khau_hien_tai.length > 72) {
       ctx.addIssue({
         code: "custom",
-        path: ["currentPassword"],
+        path: ["mat_khau_hien_tai"],
         message: "Nhập mật khẩu hiện tại (8–72 ký tự).",
       });
     }
-    if (v.newPassword.length < 8 || v.newPassword.length > 72) {
+    if (v.mat_khau_moi.length < 8 || v.mat_khau_moi.length > 72) {
       ctx.addIssue({
         code: "custom",
-        path: ["newPassword"],
+        path: ["mat_khau_moi"],
         message: "Mật khẩu mới phải có 8–72 ký tự.",
       });
     }
-    if (v.newPassword !== v.confirmPassword) {
+    if (v.mat_khau_moi !== v.xac_nhan_mat_khau) {
       ctx.addIssue({
         code: "custom",
-        path: ["confirmPassword"],
+        path: ["xac_nhan_mat_khau"],
         message: "Xác nhận mật khẩu mới không khớp.",
       });
     }
@@ -73,10 +73,10 @@ function ProfileForm({ user }) {
   } = useForm({
     resolver: zodResolver(unifiedSchema),
     defaultValues: {
-      fullName: user.fullName,
-      currentPassword: "",
-      newPassword: "",
-      confirmPassword: "",
+      ho_ten: user.ho_ten,
+      mat_khau_hien_tai: "",
+      mat_khau_moi: "",
+      xac_nhan_mat_khau: "",
     },
   });
 
@@ -85,21 +85,21 @@ function ProfileForm({ user }) {
       client.cancelQueries({ queryKey: sessionKey }),
       client.cancelQueries({ queryKey: ["profile", "me"] }),
     ]);
-    if (client.getQueryData(sessionKey)?.user.id !== data.id) return;
+    if (client.getQueryData(sessionKey)?.user.ma_nguoi_dung !== data.ma_nguoi_dung) return;
     client.setQueryData(sessionKey, (current) => ({ ...current, user: data }));
-    client.setQueryData(["profile", "me", data.id], data);
+    client.setQueryData(["profile", "me", data.ma_nguoi_dung], data);
   };
 
   const save = useMutation({
     mutationFn: async (input) => {
-      const nameChanged = input.fullName !== user.fullName;
+      const nameChanged = input.ho_ten !== user.ho_ten;
       const passwordFilled = Boolean(
-        input.currentPassword || input.newPassword || input.confirmPassword,
+        input.mat_khau_hien_tai || input.mat_khau_moi || input.xac_nhan_mat_khau,
       );
       let updatedUser = user;
       if (nameChanged) {
         updatedUser = await updateProfile(
-          { fullName: input.fullName },
+          { ho_ten: input.ho_ten },
           auth.csrfToken,
         );
         await updateCaches(updatedUser);
@@ -107,9 +107,9 @@ function ProfileForm({ user }) {
       if (passwordFilled) {
         await changePassword(
           {
-            currentPassword: input.currentPassword,
-            newPassword: input.newPassword,
-            confirmPassword: input.confirmPassword,
+            mat_khau_hien_tai: input.mat_khau_hien_tai,
+            mat_khau_moi: input.mat_khau_moi,
+            xac_nhan_mat_khau: input.xac_nhan_mat_khau,
           },
           auth.csrfToken,
         );
@@ -118,10 +118,10 @@ function ProfileForm({ user }) {
     },
     onSuccess: ({ updatedUser, nameChanged, passwordFilled }) => {
       reset({
-        fullName: updatedUser.fullName,
-        currentPassword: "",
-        newPassword: "",
-        confirmPassword: "",
+        ho_ten: updatedUser.ho_ten,
+        mat_khau_hien_tai: "",
+        mat_khau_moi: "",
+        xac_nhan_mat_khau: "",
       });
       if (nameChanged && passwordFilled) {
         setNotice("Đã lưu hồ sơ và cập nhật mật khẩu thành công.");
@@ -185,14 +185,14 @@ function ProfileForm({ user }) {
           <p className="hint">
             JPEG, PNG hoặc WebP, tối đa 2 MB. Metadata ảnh sẽ được loại bỏ.
           </p>
-          {user.avatarStorageStatus && (
+          {user.trang_thai_luu_anh && (
             <p
-              role={user.avatarStorageStatus === "failed" ? "alert" : "status"}
+              role={user.trang_thai_luu_anh === "failed" ? "alert" : "trang_thai"}
               className="hint"
             >
-              {user.avatarStorageStatus === "uploaded"
+              {user.trang_thai_luu_anh === "uploaded"
                 ? "Ảnh đại diện đã được lưu và đồng bộ."
-                : user.avatarStorageStatus === "failed"
+                : user.trang_thai_luu_anh === "failed"
                   ? "Chưa đồng bộ được ảnh đại diện; vui lòng tải lại ảnh."
                   : "Đang đồng bộ ảnh đại diện…"}
             </p>
@@ -216,15 +216,15 @@ function ProfileForm({ user }) {
         <FormField
           label="Họ tên"
           id="profile-name"
-          error={errors.fullName?.message}
+          error={errors.ho_ten?.message}
         >
           <input
             id="profile-name"
-            {...register("fullName")}
+            {...register("ho_ten")}
             autoComplete="name"
-            aria-invalid={!!errors.fullName}
+            aria-invalid={!!errors.ho_ten}
             aria-describedby={
-              errors.fullName ? "profile-name-error" : undefined
+              errors.ho_ten ? "profile-name-error" : undefined
             }
           />
         </FormField>
@@ -246,15 +246,15 @@ function ProfileForm({ user }) {
           <FormField
             label="Mật khẩu hiện tại"
             id="current-password"
-            error={errors.currentPassword?.message}
+            error={errors.mat_khau_hien_tai?.message}
           >
             <input
               id="current-password"
-              type="password"
+              type="mat_khau"
               autoComplete="current-password"
               placeholder="Nhập khi muốn đổi mật khẩu"
-              {...register("currentPassword")}
-              aria-invalid={!!errors.currentPassword}
+              {...register("mat_khau_hien_tai")}
+              aria-invalid={!!errors.mat_khau_hien_tai}
             />
           </FormField>
 
@@ -262,29 +262,29 @@ function ProfileForm({ user }) {
             <FormField
               label="Mật khẩu mới"
               id="new-password"
-              error={errors.newPassword?.message}
+              error={errors.mat_khau_moi?.message}
             >
               <input
                 id="new-password"
-                type="password"
+                type="mat_khau"
                 autoComplete="new-password"
                 placeholder="Tối thiểu 8 ký tự"
-                {...register("newPassword")}
-                aria-invalid={!!errors.newPassword}
+                {...register("mat_khau_moi")}
+                aria-invalid={!!errors.mat_khau_moi}
               />
             </FormField>
             <FormField
               label="Xác nhận mật khẩu mới"
               id="confirm-password"
-              error={errors.confirmPassword?.message}
+              error={errors.xac_nhan_mat_khau?.message}
             >
               <input
                 id="confirm-password"
-                type="password"
+                type="mat_khau"
                 autoComplete="new-password"
                 placeholder="Nhập lại mật khẩu mới"
-                {...register("confirmPassword")}
-                aria-invalid={!!errors.confirmPassword}
+                {...register("xac_nhan_mat_khau")}
+                aria-invalid={!!errors.xac_nhan_mat_khau}
               />
             </FormField>
           </div>
@@ -302,10 +302,10 @@ function ProfileForm({ user }) {
             disabled={save.isPending || !isDirty}
             onClick={() => {
               reset({
-                fullName: user.fullName,
-                currentPassword: "",
-                newPassword: "",
-                confirmPassword: "",
+                ho_ten: user.ho_ten,
+                mat_khau_hien_tai: "",
+                mat_khau_moi: "",
+                xac_nhan_mat_khau: "",
               });
               save.reset();
               setNotice("");
@@ -335,11 +335,11 @@ function ProfileForm({ user }) {
 export function ProfilePage() {
   const { data: auth } = useAuth();
   const profile = useQuery({
-    queryKey: ["profile", "me", auth?.user.id],
+    queryKey: ["profile", "me", auth?.user.ma_nguoi_dung],
     queryFn: getProfile,
     retry: false,
     refetchInterval: (query) =>
-      ["queued", "uploading"].includes(query.state.data?.avatarStorageStatus)
+      ["queued", "uploading"].includes(query.state.data?.trang_thai_luu_anh)
         ? 3000
         : false,
   });

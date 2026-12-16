@@ -9,12 +9,5 @@ export const notificationLabel = (kind) =>
 export function notificationDestination(row) {
   return row.kind === "cancelled" || row.withdrawn
     ? "/app/study-calendar"
-    : `/app/study-calendar/sessions/${encodeURIComponent(String(row.session.id))}`;
+    : `/app/study-calendar/sessions/${encodeURIComponent(String(row.session.ma_buoi_hoc))}`;
 }
-export const permissionLabel = (permission) =>
-  ({
-    default: "Chưa bật",
-    granted: "Đã bật",
-    denied: "Đang bị chặn",
-    unsupported: "Trình duyệt chưa hỗ trợ",
-  })[permission] || "Chưa bật";

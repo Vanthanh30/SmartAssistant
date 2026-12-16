@@ -1,23 +1,23 @@
 import { json, missing } from '../../shared/repository.js';
 import { AppError } from '../../shared/AppError.js';
 
-export async function sessionPracticeScope(repo, owner, course, input) {
-  if (!input.sessionId) return undefined;
-  const session = await repo.session(owner, input.sessionId);
-  if (String(session.ma_mon_hoc) !== String(course) || session.trang_thai === 'đã hủy')
+export async function sessionPracticeScope(repo, ma_nguoi_dung, ma_mon_hoc, input) {
+  if (!input.ma_buoi_hoc) return undefined;
+  const session = await repo.session(ma_nguoi_dung, input.ma_buoi_hoc);
+  if (String(session.ma_mon_hoc) !== String(ma_mon_hoc) || session.trang_thai === 'DA_HUY')
     throw missing();
-  const saved = json(session.dieu_kien_hoc).sessions?.[input.sessionId];
+  const saved = json(session.dieu_kien_hoc).sessions?.[input.ma_buoi_hoc];
   const resources =
     saved?.lesson?.resources ||
-    (Number.isInteger(saved?.pageFrom) &&
-    Number.isInteger(saved?.pageTo) &&
-    saved.pageFrom > 0 &&
-    saved.pageTo >= saved.pageFrom
+    (Number.isInteger(saved?.trang_bat_dau) &&
+    Number.isInteger(saved?.trang_ket_thuc) &&
+    saved.trang_bat_dau > 0 &&
+    saved.trang_ket_thuc >= saved.trang_bat_dau
       ? [
           {
-            documentId: String(session.ma_tai_lieu),
-            pageFrom: saved.pageFrom,
-            pageTo: saved.pageTo,
+            ma_tai_lieu: String(session.ma_tai_lieu),
+            trang_bat_dau: saved.trang_bat_dau,
+            trang_ket_thuc: saved.trang_ket_thuc,
             chunkIds: null,
           },
         ]
@@ -29,8 +29,8 @@ export async function sessionPracticeScope(repo, owner, course, input) {
       'Buổi học chưa có nội dung chi tiết. Hãy tạo kế hoạch AI mới.',
     );
   if (
-    input.documentIds.some((id) => !resources.some((r) => r.documentId === id)) ||
-    resources.some((r) => !input.documentIds.includes(r.documentId))
+    input.danh_sach_ma_tai_lieu.some((id) => !resources.some((r) => r.ma_tai_lieu === id)) ||
+    resources.some((r) => !input.danh_sach_ma_tai_lieu.includes(r.ma_tai_lieu))
   )
     throw new AppError(422, 'LESSON_SCOPE', 'Bài luyện phải dùng đúng tài liệu của buổi học.');
   return resources;

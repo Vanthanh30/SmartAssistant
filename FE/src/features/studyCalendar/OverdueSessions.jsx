@@ -6,13 +6,13 @@ import { Button } from "../../components/ui/Button.jsx";
 import { calendarKey } from "./api.js";
 import { when } from "./dates.js";
 
-export function OverdueSessions({ owner, courseId, onSelect }) {
+export function OverdueSessions({ owner, ma_mon_hoc, onSelect }) {
   const [page, setPage] = useState(1);
   const [expanded, setExpanded] = useState(false);
   const query = useQuery({
-    queryKey: [...calendarKey(owner), "overdue", courseId, page],
+    queryKey: [...calendarKey(owner), "overdue", ma_mon_hoc, page],
     queryFn: ({ signal }) => api("/lich-hoc/qua-han?" + new URLSearchParams({
-      page, ...(courseId ? { courseId } : {}),
+      page, ...(ma_mon_hoc ? { ma_mon_hoc } : {}),
     }), { signal }),
     refetchInterval: 15000,
     retry: false,
@@ -27,8 +27,8 @@ export function OverdueSessions({ owner, courseId, onSelect }) {
       <p>Các buổi đã qua giờ kết thúc nhưng chưa xác nhận, kể cả ở tuần trước. Bạn có thể đã học và quên cập nhật.</p>
       <div className="calendar-overdue-list">
         {(expanded ? sessions : sessions.slice(0, 3)).map((session) => (
-          <div className="calendar-overdue-item" key={session.id}>
-            <span><strong>{session.title}</strong><small>{session.courseName} · {when(session.start)}</small></span>
+          <div className="calendar-overdue-item" key={session.ma_buoi_hoc}>
+            <span><strong>{session.tieu_de}</strong><small>{session.ten_mon_hoc} · {when(session.bat_dau_luc)}</small></span>
             <Button onClick={() => onSelect(session)}>Xác nhận / học bù</Button>
           </div>
         ))}

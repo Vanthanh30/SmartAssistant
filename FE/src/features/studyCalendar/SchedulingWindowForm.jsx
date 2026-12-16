@@ -51,16 +51,16 @@ export function SchedulingWindowForm({ label, action, value, onChange, onSubmit 
             type="time"
             required
             aria-label="Từ giờ"
-            value={value.start}
-            onChange={(event) => onChange({ ...value, start: event.target.value })}
+            value={value.bat_dau_luc}
+            onChange={(event) => onChange({ ...value, bat_dau_luc: event.target.value })}
           />
           <span>đến</span>
           <input
             type="time"
             required
             aria-label="Đến giờ"
-            value={value.end}
-            onChange={(event) => onChange({ ...value, end: event.target.value })}
+            value={value.ket_thuc_luc}
+            onChange={(event) => onChange({ ...value, ket_thuc_luc: event.target.value })}
           />
         </div>
       </div>

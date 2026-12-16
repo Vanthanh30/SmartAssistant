@@ -13,67 +13,62 @@ export function createCalendarRepository(db) {
       }
     },
 
-    async connection(owner) {
-      const [rows] = await tables.googleConnections.findById(db, owner, {
-        columns: [
-          'dinh_danh_google AS googleSub',
-          'email_google AS googleEmail',
-          'refresh_token_ma_hoa AS ciphertext',
-          'trang_thai AS connectionStatus',
-        ],
+    async connection(ma_nguoi_dung) {
+      const [rows] = await tables.googleConnections.findById(db, ma_nguoi_dung, {
+        columns: ['dinh_danh_google', 'email_google', 'refresh_token_ma_hoa', 'trang_thai'],
       });
       const row = rows[0];
-      return row ? { ...row, connectionStatus: fromDb(row.connectionStatus) } : null;
+      return row ? { ...row, trang_thai: fromDb(row.trang_thai) } : null;
     },
 
-    saveConnection(owner, sub, email, cipher) {
+    saveConnection(ma_nguoi_dung, sub, email, cipher) {
       return db.execute(
         `INSERT INTO ket_noi_google(
           ma_nguoi_dung, dinh_danh_google, email_google, refresh_token_ma_hoa, trang_thai
-        ) VALUES(?, ?, ?, ?, 'đã kết nối')
+        ) VALUES(?, ?, ?, ?, 'DA_KET_NOI')
         ON DUPLICATE KEY UPDATE
           dinh_danh_google = VALUES(dinh_danh_google),
           email_google = VALUES(email_google),
           refresh_token_ma_hoa = VALUES(refresh_token_ma_hoa),
-          trang_thai = 'đã kết nối',
+          trang_thai = 'DA_KET_NOI',
           ngay_ket_noi = UTC_TIMESTAMP(3)`,
-        [owner, sub, email, cipher],
+        [ma_nguoi_dung, sub, email, cipher],
       );
     },
 
-    async accountEventCount(owner) {
+    async accountEventCount(ma_nguoi_dung) {
       const [rows] = await db.execute(
-        `SELECT COUNT(*) AS n 
-         FROM buoi_hoc b 
-         JOIN ke_hoach_hoc p USING(ma_ke_hoach) 
-         WHERE p.ma_nguoi_dung = ? 
+        `SELECT COUNT(*) AS n
+         FROM buoi_hoc b
+         JOIN ke_hoach_hoc p USING(ma_ke_hoach)
+         WHERE p.ma_nguoi_dung = ?
            AND b.dinh_danh_su_kien_google IS NOT NULL`,
-        [owner],
+        [ma_nguoi_dung],
       );
       return Number(rows[0]?.n || 0);
     },
 
-    disconnect(owner) {
-      return tables.googleConnections.updateById(db, owner, {
+    disconnect(ma_nguoi_dung) {
+      return tables.googleConnections.updateById(db, ma_nguoi_dung, {
         refresh_token_ma_hoa: null,
-        trang_thai: 'đã ngắt kết nối',
+        trang_thai: 'DA_NGAT_KET_NOI',
       });
     },
 
-    reconnect(owner) {
-      return tables.googleConnections.updateById(db, owner, {
-        trang_thai: 'cần kết nối lại',
+    reconnect(ma_nguoi_dung) {
+      return tables.googleConnections.updateById(db, ma_nguoi_dung, {
+        trang_thai: 'CAN_KET_NOI_LAI',
       });
     },
 
-    async get(owner, id) {
+    async get(ma_nguoi_dung, id) {
       const [rows] = await db.execute(
-        `SELECT b.ma_buoi_hoc AS id, b.dinh_danh_su_kien_google AS eventId 
-         FROM buoi_hoc b 
-         JOIN ke_hoach_hoc p USING(ma_ke_hoach) 
-         WHERE b.ma_buoi_hoc = ? 
+        `SELECT b.ma_buoi_hoc, b.dinh_danh_su_kien_google
+         FROM buoi_hoc b
+         JOIN ke_hoach_hoc p USING(ma_ke_hoach)
+         WHERE b.ma_buoi_hoc = ?
            AND p.ma_nguoi_dung = ?`,
-        [id, owner],
+        [id, ma_nguoi_dung],
       );
       return rows[0];
     },

@@ -66,7 +66,7 @@ export function assembleOutline(value, groups) {
         id: outlineDigest([...unit.passageIds].sort()).slice(0, 24),
         title: unit.title.trim(),
         origins,
-        documentCount: new Set(origins.map((o) => o.documentId)).size,
+        documentCount: new Set(origins.map((o) => o.ma_tai_lieu)).size,
       };
     });
     return {
@@ -89,14 +89,16 @@ export function outlineLearningRanges(sources, nodes) {
     const ranges = nodes
       .flatMap((node) => node.origins)
       .filter(
-        (origin) => origin.chunkId === source.chunkId && origin.documentId === source.documentId,
+        (origin) =>
+          origin.ma_doan_tai_lieu === source.ma_doan_tai_lieu &&
+          origin.ma_tai_lieu === source.ma_tai_lieu,
       )
       .map((origin) => ({ start: origin.start, end: origin.end }))
       .sort((a, b) => a.start - b.start);
     const merged = [];
     for (const range of ranges) {
       const last = merged.at(-1);
-      if (last && (range.start <= last.end || !source.content.slice(last.end, range.start).trim()))
+      if (last && (range.start <= last.end || !source.noi_dung.slice(last.end, range.start).trim()))
         last.end = Math.max(last.end, range.end);
       else merged.push({ ...range });
     }
@@ -113,9 +115,11 @@ export function nativeOutline(snapshot) {
       const units = [];
       for (const unit of section.children?.length ? section.children : [section]) {
         const origins = [];
-        for (const source of snapshot.sources.filter((source) => source.documentId === doc.id)) {
+        for (const source of snapshot.sources.filter(
+          (source) => source.ma_tai_lieu === doc.ma_tai_lieu,
+        )) {
           const pages = (source.pageMap || []).filter(
-            (page) => page.page >= unit.pageFrom && page.page <= unit.pageTo,
+            (page) => page.page >= unit.trang_bat_dau && page.page <= unit.trang_ket_thuc,
           );
           if (!pages.length || !Number.isFinite(source.sourceStart)) continue;
           const start =
@@ -123,24 +127,27 @@ export function nativeOutline(snapshot) {
             source.sourceStart;
           const end =
             Math.min(
-              source.sourceStart + source.content.length,
+              source.sourceStart + source.noi_dung.length,
               Math.max(...pages.map((page) => page.end)),
             ) - source.sourceStart;
           if (end > start)
             origins.push({
-              chunkId: source.chunkId,
-              documentId: doc.id,
+              ma_doan_tai_lieu: source.ma_doan_tai_lieu,
+              ma_tai_lieu: doc.ma_tai_lieu,
               start,
               end,
-              pageFrom: Math.max(source.pageFrom, unit.pageFrom),
-              pageTo: Math.min(source.pageTo, unit.pageTo),
+              trang_bat_dau: Math.max(source.trang_bat_dau, unit.trang_bat_dau),
+              trang_ket_thuc: Math.min(source.trang_ket_thuc, unit.trang_ket_thuc),
             });
         }
         if (!origins.length) continue;
-        const id = outlineDigest([doc.id, unit.id, unit.title, unit.pageFrom, unit.pageTo]).slice(
-          0,
-          24,
-        );
+        const id = outlineDigest([
+          doc.ma_tai_lieu,
+          unit.id,
+          unit.title,
+          unit.trang_bat_dau,
+          unit.trang_ket_thuc,
+        ]).slice(0, 24);
         groups.push({ id, text: `${section.title}. ${unit.title}`, origins });
         units.push({ title: unit.title, passageIds: [id] });
       }

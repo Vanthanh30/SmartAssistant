@@ -1,10 +1,14 @@
 import { parentPort, workerData } from 'node:worker_threads';
 import { createCanvas } from '@napi-rs/canvas';
-import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
+import { getDocument, OPS, Util } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
-import { locateBlockRegion } from '../../../FE/src/features/chat/pdfFormulaRegion.js';
+import {
+  locateBlockRegion,
+  pdfImageBoxes,
+} from '../../../FE/src/features/chat/pdfFormulaRegion.js';
+import { pdfTableRules } from '../../../FE/src/features/chat/pdfTableRegion.js';
 let task;
 try {
   if (
@@ -26,19 +30,31 @@ try {
     source = workerData.source;
   let best;
   if (
-    !Number.isSafeInteger(source.pageFrom) ||
-    !Number.isSafeInteger(source.pageTo) ||
-    source.pageFrom < 1 ||
-    source.pageTo > pdf.numPages ||
-    source.pageTo < source.pageFrom ||
-    source.pageTo - source.pageFrom > 3
+    !Number.isSafeInteger(source.trang_bat_dau) ||
+    !Number.isSafeInteger(source.trang_ket_thuc) ||
+    source.trang_bat_dau < 1 ||
+    source.trang_ket_thuc > pdf.numPages ||
+    source.trang_ket_thuc < source.trang_bat_dau ||
+    source.trang_ket_thuc - source.trang_bat_dau > 3
   )
     throw Error('AMBIGUOUS_FORMULA');
-  for (let number = source.pageFrom; number <= Math.min(source.pageTo, pdf.numPages); number++) {
+  for (
+    let number = source.trang_bat_dau;
+    number <= Math.min(source.trang_ket_thuc, pdf.numPages);
+    number++
+  ) {
     const page = await pdf.getPage(number),
       viewport = page.getViewport({ scale: 1 }),
-      content = await page.getTextContent(),
-      region = locateBlockRegion(content.items, viewport, source);
+      content = await page.getTextContent();
+    let geometry;
+    if (source.tableFocus) {
+      const operators = await page.getOperatorList();
+      geometry = {
+        rules: pdfTableRules(operators, viewport, OPS, Util),
+        imageBoxes: pdfImageBoxes(operators, viewport, OPS, Util),
+      };
+    }
+    const region = locateBlockRegion(content.items, viewport, source, geometry);
     if (region) {
       if (best) throw Error('AMBIGUOUS_FORMULA');
       best = { page, region, number };

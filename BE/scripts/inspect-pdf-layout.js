@@ -21,7 +21,7 @@ try {
       {
         sha256,
         layoutVersion: result.layoutVersion,
-        pageCount: result.pageCount,
+        so_trang: result.so_trang,
         warnings: result.layout.warnings,
         capabilities: result.layout.capabilities,
         detailsOmitted: result.layout.detailsOmitted === true,

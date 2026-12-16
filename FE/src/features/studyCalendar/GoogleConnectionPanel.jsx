@@ -48,9 +48,9 @@ export function GoogleConnectionPanel({ owner, csrfToken, onChanged }) {
             <p>
               {!status.data.configured
                 ? "Google Calendar chưa được cấu hình trên máy chủ. Quản trị viên cần hoàn tất cấu hình kết nối; lịch và nhắc nội bộ vẫn dùng được."
-                : status.data.status === "connected"
-                  ? `Đã kết nối: ${status.data.email}`
-                  : status.data.status === "reconnect_required"
+                : status.data.trang_thai === "connected"
+                  ? `Đã kết nối: ${status.data.email_google}`
+                  : status.data.trang_thai === "reconnect_required"
                     ? "Cần kết nối Google lại"
                     : "Chưa kết nối Google"}
             </p>
@@ -67,11 +67,11 @@ export function GoogleConnectionPanel({ owner, csrfToken, onChanged }) {
           disabled={!status.data?.configured || action.isPending}
           onClick={() => action.mutate("connect")}
         >
-          {status.data?.status === "connected"
+          {status.data?.trang_thai === "connected"
             ? "Kết nối lại"
             : "Kết nối Google"}
         </Button>
-        {status.data?.status !== "disconnected" && status.data?.email && (
+        {status.data?.trang_thai !== "disconnected" && status.data?.email_google && (
           <Button
             disabled={action.isPending}
             onClick={() => {

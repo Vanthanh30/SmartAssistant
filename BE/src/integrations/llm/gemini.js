@@ -137,7 +137,14 @@ export function geminiCaller(config, { fetchImpl = globalThis.fetch, wait = dela
       activeModel = config.LLM_MODEL;
     for (let attempt = 0; attempt < attemptModels.length; attempt++) {
       activeModel = attemptModels[attempt];
-      const request = geminiRequest(body, { ...config, LLM_MODEL: activeModel });
+      // Reasoning settings belong to the selected model. In particular a
+      // Flash MINIMAL preference must not become an invalid fallback request.
+      const switched = activeModel !== config.LLM_MODEL;
+      const request = geminiRequest(switched ? { ...body, thinking_level: 'low' } : body, {
+        ...config,
+        LLM_MODEL: activeModel,
+        ...(switched ? { GEMINI_THINKING_LEVEL: 'low' } : {}),
+      });
       const model = `models/${activeModel}`;
       const payload = count ? { generateContentRequest: { model, ...request } } : request;
       const url = `https://generativelanguage.googleapis.com/v1beta/${model}:${count ? 'countTokens' : 'generateContent'}`;
@@ -167,9 +174,11 @@ export function geminiCaller(config, { fetchImpl = globalThis.fetch, wait = dela
       }
       if (response.ok) break;
       const error = providerError(response.status, data);
+      // Retry explicit transient rejection, never transport timeouts or invalid
+      // requests. The shared signal and attempt limit bound the whole operation.
       const retryable =
         error.code === 'LLM_RATE_LIMITED' ||
-        response.status === 503 ||
+        [500, 502, 503, 504].includes(response.status) ||
         (count && response.status >= 500);
       if (attempt < attemptModels.length - 1 && retryable) {
         try {

@@ -3,7 +3,7 @@
 export function interleaveDocuments(values) {
   const byDocument = new Map();
   for (const value of values) {
-    const id = value.documentId || value.chunkId;
+    const id = value.ma_tai_lieu || value.ma_doan_tai_lieu;
     if (!byDocument.has(id)) byDocument.set(id, []);
     byDocument.get(id).push(value);
   }
@@ -24,11 +24,11 @@ export function sampleDocumentSources(values, limit) {
   const byDocument = new Map(),
     quotas = new Map();
   for (const value of values) {
-    if (!byDocument.has(value.documentId)) byDocument.set(value.documentId, []);
-    byDocument.get(value.documentId).push(value);
+    if (!byDocument.has(value.ma_tai_lieu)) byDocument.set(value.ma_tai_lieu, []);
+    byDocument.get(value.ma_tai_lieu).push(value);
   }
   for (const value of interleaveDocuments(values).slice(0, limit))
-    quotas.set(value.documentId, (quotas.get(value.documentId) || 0) + 1);
+    quotas.set(value.ma_tai_lieu, (quotas.get(value.ma_tai_lieu) || 0) + 1);
   const selected = [];
   for (const [id, count] of quotas) {
     const sources = byDocument.get(id);

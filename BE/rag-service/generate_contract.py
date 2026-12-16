@@ -12,7 +12,7 @@ if __name__ == '__main__':
     api['security'] = [{'serviceToken': []}]
     for path in api['paths'].values():
         for operation in path.values():
-            operation['x-runtime-verification'] = 'Final F06 code pending user manual verification; no acceptance claim'
+            operation['x-runtime-ket_qua_kiem_chung'] = 'Final F06 code pending user manual ket_qua_kiem_chung; no acceptance claim'
             operation['responses'].update({'401': {'description': 'Missing/invalid internal token'},
                                            '413': {'description': 'Actual body exceeds32MiB'}})
     api['paths']['/health/ready']['get']['responses']['503'] = {'description': 'Dependencies/storage unavailable'}

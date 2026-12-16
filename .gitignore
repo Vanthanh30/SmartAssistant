@@ -21,5 +21,7 @@ FE/public/pdfjs/
 .vscode/
 FE/ui-review/
 BE/.cache/
+/.cache/
+/.codex-review/
 *.log
 FE/ui-*.png

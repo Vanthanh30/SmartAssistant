@@ -7,10 +7,11 @@ export function learningText(value) {
 
 export function readableProse(sentence) {
   if (!/^\p{Lu}/u.test(sentence) || /[\uFFFD\uE000-\uF8FF=≈∝]/u.test(sentence)) return false;
-  if (/^(?:Gồm|Hợp bởi|Với|Ví dụ|Hình|Phương án|Đơn vị|Khi toàn bộ)\b/u.test(sentence)) return false;
+  if (/^(?:Gồm|Hợp bởi|Với|Ví dụ|Hình|Phương án|Đơn vị|Khi toàn bộ)\b/u.test(sentence))
+    return false;
   if (/\b(?:Hình|hình)\s+\d|https?:\/\/|www\./u.test(sentence)) return false;
   if (/[;:]$/.test(sentence) || (sentence.match(/[()]/g) || []).length % 2) return false;
-  if ((sentence.match(/\p{L}/gu) || []).length / sentence.length < .7) return false;
+  if ((sentence.match(/\p{L}/gu) || []).length / sentence.length < 0.7) return false;
   // Many title-case cells in one sentence indicate a flattened multi-column table.
   if ((sentence.match(/(?:^|\s)\p{Lu}\p{Ll}+/gu) || []).length > 4) return false;
   // Runs of isolated glyphs signal extraction damage, not reliable theory.
@@ -18,22 +19,24 @@ export function readableProse(sentence) {
 }
 
 export function separateHeadings(text) {
-  const lines = text.replace(/Hình\s+\d+(?:[.,]\d+)*[^\n]*/gu, '\n\n')
-    .replace(/\nLà\s+/gu, ' là ').split('\n');
-  return lines.map((line, index) => {
-    const next = lines[index + 1] || '';
-    // A short title followed by a new explicit assertion is not its subject.
-    const heading = /^\p{Lu}/u.test(line) && line.length < 100 && !/[.!?;:]$/.test(line)
-      && !/\s(?:là|có|gồm|được|thì|và|của)\s/u.test(line)
-      && /^\p{Lu}/u.test(next) && /\s(?:là|có|được)(?:\s|$)/u.test(next);
-    return heading ? `\n\n${line}\n\n` : line;
-  }).join('\n');
-}
-
-export function topicHeading(line) {
-  const match = line.match(/^(?:\d+[.)]|[IVX]+[.)])\s+(.{4,100})$/u);
-  if (!match || /[=\uFFFD\uE000-\uF8FF]/u.test(match[1])) return null;
-  return match[1].replace(/[:.]$/, '').trim();
+  const lines = text
+    .replace(/Hình\s+\d+(?:[.,]\d+)*[^\n]*/gu, '\n\n')
+    .replace(/\nLà\s+/gu, ' là ')
+    .split('\n');
+  return lines
+    .map((line, index) => {
+      const next = lines[index + 1] || '';
+      // A short title followed by a new explicit assertion is not its subject.
+      const heading =
+        /^\p{Lu}/u.test(line) &&
+        line.length < 100 &&
+        !/[.!?;:]$/.test(line) &&
+        !/\s(?:là|có|gồm|được|thì|và|của)\s/u.test(line) &&
+        /^\p{Lu}/u.test(next) &&
+        /\s(?:là|có|được)(?:\s|$)/u.test(next);
+      return heading ? `\n\n${line}\n\n` : line;
+    })
+    .join('\n');
 }
 
 const foldTopic = (value) =>
@@ -54,12 +57,9 @@ const LESSON_LINE_RE =
   /^(Bài(?:\s+giảng)?|Chủ\s+đề|Chuyên\s+đề|Unit|Lesson|Topic|Module|Lecture|Week|Section)\s+(\d+(?:\s*[-–,]\s*\d+)*)\b(?:\s*[:.|–-]\s*|\s+)(.{2,140})$/iu;
 const QUESTION_LINE_RE =
   /^((?:Câu(?:\s+hỏi)?|Question|Problem|Exercise)\s+\d+|Q\d+)\s*[:.)-]?\s+(.{6,140})$/iu;
-const DECIMAL_SUB_RE =
-  /^(\d{1,2})\.(\d{1,2})(?:\.\d{1,2})?\b[.)]?\s+([\p{Lu}A-Z].{2,120})$/u;
-const DECIMAL_TOP_RE =
-  /^(\d{1,2})(?:[.)]|\s+)\s*([\p{Lu}A-Z][^\n]{2,110})$/u;
-const SECTION_LINE_RE =
-  /^(?:([IVX]+)[.)]|([A-Z])[.)]|(\d+)\s*\|\s*|(\d+)[.)])\s+(.{3,115})$/u;
+const DECIMAL_SUB_RE = /^(\d{1,2})\.(\d{1,2})(?:\.\d{1,2})?\b[.)]?\s+([\p{Lu}A-Z].{2,120})$/u;
+const DECIMAL_TOP_RE = /^(\d{1,2})(?:[.)]|\s+)\s*([\p{Lu}A-Z][^\n]{2,110})$/u;
+const SECTION_LINE_RE = /^(?:([IVX]+)[.)]|([A-Z])[.)]|(\d+)\s*\|\s*|(\d+)[.)])\s+(.{3,115})$/u;
 
 const TOC_HEADER_RE =
   /^(?:MỤC\s+LỤC|BẢNG\s+MỤC\s+LỤC|TABLE\s+OF\s+CONTENTS|CONTENTS|BRIEF\s+CONTENTS)\s*$/iu;
@@ -91,9 +91,7 @@ function cleanHeadingBody(raw = '') {
     .replace(/\s+(?:V\s*Ũ(?:\s*V(?:\s*Ă\s*N\s*D\s*Ự)?)?|\d+(?:\s+\d+)+)$/u, '')
     .replace(/[:.;,-]+$/u, '')
     .trim();
-  const mergedCapsMatch = text.match(
-    /^([\p{Lu}\d\s,()–-]{6,}?)\s+(\p{Lu}\p{Ll}.{15,})$/u,
-  );
+  const mergedCapsMatch = text.match(/^([\p{Lu}\d\s,()–-]{6,}?)\s+(\p{Lu}\p{Ll}.{15,})$/u);
   if (mergedCapsMatch) {
     text = mergedCapsMatch[1].trim();
   }
@@ -133,8 +131,7 @@ function prepareNormalizedPageLines(pages = []) {
   );
 
   return pages.map((page, pageIdx) => {
-    const pageNumber =
-      Number(page?.pageNumber ?? page?.page ?? pageIdx + 1) || pageIdx + 1;
+    const pageNumber = Number(page?.pageNumber ?? page?.page ?? pageIdx + 1) || pageIdx + 1;
     const rawLines = cleanDocumentText(page?.text || '')
       .split('\n')
       .map((l) => l.trim())
@@ -188,7 +185,14 @@ function prepareNormalizedPageLines(pages = []) {
   });
 }
 
-export function extractDocumentStructure(pages = [], explicitPageCount = null) {
+export function extractDocumentStructure(
+  pages = [],
+  explicitPageCount = null,
+  { complete = false } = {},
+) {
+  // Scheduling needs a bounded menu; document inventories must count all headings.
+  const maxTopSections = complete ? Infinity : MAX_TOP_SECTIONS;
+  const maxChildSections = complete ? Infinity : MAX_CHILD_SECTIONS;
   if (!Array.isArray(pages) || !pages.length) {
     return { mode: 'none', modeLabel: null, sections: [] };
   }
@@ -275,7 +279,7 @@ export function extractDocumentStructure(pages = [], explicitPageCount = null) {
           seenQuestions.add(qKey);
           questions.push({
             order: ++globalOrder,
-            level: 'question',
+            level: 'cau_hoi',
             label: qLabel,
             shortTitle: qBody,
             title: `${qLabel}: ${qBody}`,
@@ -426,46 +430,42 @@ export function extractDocumentStructure(pages = [], explicitPageCount = null) {
   // Case 1: Hierarchical Chapter-based Textbook / Handbook (Vietnamese or English)
   if (
     uniqueChapters.length >= 2 ||
-    (uniqueChapters.length === 1 && lessons.length >= 2)
+    (uniqueChapters.length === 1 && (complete || lessons.length >= 2))
   ) {
-    const structuredChapters = uniqueChapters
-      .slice(0, MAX_TOP_SECTIONS)
-      .map((ch, idx, arr) => {
-        const nextCh = arr[idx + 1] || null;
-        const pageFrom = ch.page;
-        const pageTo = computeEndPage(ch, nextCh, maxPage);
-        const rawChildren = lessons.filter(
-          (ls) => ls.order > ch.order && (!nextCh || ls.order < nextCh.order),
-        );
-        const uniqueChildren = [];
-        const seenChildKeys = new Set();
-        for (const child of rawChildren) {
-          if (seenChildKeys.has(child.key)) continue;
-          seenChildKeys.add(child.key);
-          uniqueChildren.push(child);
-        }
-        const children = uniqueChildren
-          .slice(0, MAX_CHILD_SECTIONS)
-          .map((ls, cIdx, cArr) => ({
-            id: `ch-${idx + 1}-ls-${cIdx + 1}`,
-            level: 'lesson',
-            label: ls.label,
-            title: ls.title,
-            shortTitle: ls.shortTitle,
-            pageFrom: ls.page,
-            pageTo: computeEndPage(ls, cArr[cIdx + 1] || null, pageTo),
-          }));
-        return {
-          id: `ch-${idx + 1}`,
-          level: 'chapter',
-          label: ch.label,
-          title: ch.title,
-          shortTitle: ch.shortTitle,
-          pageFrom,
-          pageTo,
-          children,
-        };
-      });
+    const structuredChapters = uniqueChapters.slice(0, maxTopSections).map((ch, idx, arr) => {
+      const nextCh = arr[idx + 1] || null;
+      const trang_bat_dau = ch.page;
+      const trang_ket_thuc = computeEndPage(ch, nextCh, maxPage);
+      const rawChildren = lessons.filter(
+        (ls) => ls.order > ch.order && (!nextCh || ls.order < nextCh.order),
+      );
+      const uniqueChildren = [];
+      const seenChildKeys = new Set();
+      for (const child of rawChildren) {
+        if (seenChildKeys.has(child.key)) continue;
+        seenChildKeys.add(child.key);
+        uniqueChildren.push(child);
+      }
+      const children = uniqueChildren.slice(0, maxChildSections).map((ls, cIdx, cArr) => ({
+        id: `ch-${idx + 1}-ls-${cIdx + 1}`,
+        level: 'lesson',
+        label: ls.label,
+        title: ls.title,
+        shortTitle: ls.shortTitle,
+        trang_bat_dau: ls.page,
+        trang_ket_thuc: computeEndPage(ls, cArr[cIdx + 1] || null, trang_ket_thuc),
+      }));
+      return {
+        id: `ch-${idx + 1}`,
+        level: 'chapter',
+        label: ch.label,
+        title: ch.title,
+        shortTitle: ch.shortTitle,
+        trang_bat_dau,
+        trang_ket_thuc,
+        children,
+      };
+    });
 
     return {
       mode: 'chapters',
@@ -486,39 +486,36 @@ export function extractDocumentStructure(pages = [], explicitPageCount = null) {
       }
     }
     const orderedMajors = [...distinctDecimalMajors].sort((a, b) => a - b);
-    const decSections = orderedMajors
-      .slice(0, MAX_TOP_SECTIONS)
-      .map((majorNum, idx, arr) => {
-        const kids = decimalChildren.filter((c) => c.majorNum === majorNum);
-        const parent = parentsByMajor.get(majorNum);
-        const nextMajor = arr[idx + 1];
-        const nextAnchor = nextMajor
-          ? parentsByMajor.get(nextMajor) ||
-            decimalChildren.find((c) => c.majorNum === nextMajor)
-          : null;
-        const startItem = parent || kids[0];
-        const pageFrom = startItem.page;
-        const pageTo = computeEndPage(startItem, nextAnchor, maxPage);
-        const children = kids.slice(0, MAX_CHILD_SECTIONS).map((k, cIdx, cArr) => ({
-          id: `dec-${majorNum}-${cIdx + 1}`,
-          level: 'lesson',
-          label: k.label,
-          title: k.title,
-          shortTitle: k.shortTitle,
-          pageFrom: k.page,
-          pageTo: computeEndPage(k, cArr[cIdx + 1] || null, pageTo),
-        }));
-        return {
-          id: `dec-${majorNum}`,
-          level: 'chapter',
-          label: `Mục ${majorNum}`,
-          title: parent ? parent.title : `Phần ${majorNum}`,
-          shortTitle: parent ? parent.shortTitle : `Phần ${majorNum}`,
-          pageFrom,
-          pageTo,
-          children,
-        };
-      });
+    const decSections = orderedMajors.slice(0, maxTopSections).map((majorNum, idx, arr) => {
+      const kids = decimalChildren.filter((c) => c.majorNum === majorNum);
+      const parent = parentsByMajor.get(majorNum);
+      const nextMajor = arr[idx + 1];
+      const nextAnchor = nextMajor
+        ? parentsByMajor.get(nextMajor) || decimalChildren.find((c) => c.majorNum === nextMajor)
+        : null;
+      const startItem = parent || kids[0];
+      const trang_bat_dau = startItem.page;
+      const trang_ket_thuc = computeEndPage(startItem, nextAnchor, maxPage);
+      const children = kids.slice(0, maxChildSections).map((k, cIdx, cArr) => ({
+        id: `dec-${majorNum}-${cIdx + 1}`,
+        level: 'lesson',
+        label: k.label,
+        title: k.title,
+        shortTitle: k.shortTitle,
+        trang_bat_dau: k.page,
+        trang_ket_thuc: computeEndPage(k, cArr[cIdx + 1] || null, trang_ket_thuc),
+      }));
+      return {
+        id: `dec-${majorNum}`,
+        level: 'chapter',
+        label: `Mục ${majorNum}`,
+        title: parent ? parent.title : `Phần ${majorNum}`,
+        shortTitle: parent ? parent.shortTitle : `Phần ${majorNum}`,
+        trang_bat_dau,
+        trang_ket_thuc,
+        children,
+      };
+    });
 
     return {
       mode: 'chapters',
@@ -528,7 +525,7 @@ export function extractDocumentStructure(pages = [], explicitPageCount = null) {
   }
 
   // Case 3: Lesson / Lecture / Module / Topic-based document
-  if (lessons.length >= 2) {
+  if (lessons.length >= 2 || (complete && lessons.length === 1)) {
     const uniqueLessons = [];
     const seen = new Set();
     for (const ls of lessons) {
@@ -539,44 +536,39 @@ export function extractDocumentStructure(pages = [], explicitPageCount = null) {
     return {
       mode: 'lessons',
       modeLabel: 'Phân bố theo bài / chủ đề',
-      sections: uniqueLessons.slice(0, MAX_TOP_SECTIONS).map((ls, idx, arr) => ({
+      sections: uniqueLessons.slice(0, maxTopSections).map((ls, idx, arr) => ({
         id: `ls-${idx + 1}`,
         level: 'lesson',
         label: ls.label,
         title: ls.title,
         shortTitle: ls.shortTitle,
-        pageFrom: ls.page,
-        pageTo: computeEndPage(ls, arr[idx + 1] || null, maxPage),
+        trang_bat_dau: ls.page,
+        trang_ket_thuc: computeEndPage(ls, arr[idx + 1] || null, maxPage),
         children: [],
       })),
     };
   }
 
   // Case 4: Study-Guide Q&A / Problem Set (Vietnamese or English)
-  if (
-    questions.length >= 2 &&
-    questions[0].page <= Math.max(2, Math.ceil(maxPage * 0.35))
-  ) {
+  if (questions.length >= 2 && questions[0].page <= Math.max(2, Math.ceil(maxPage * 0.35))) {
     return {
       mode: 'questions',
       modeLabel: 'Phân bố theo câu hỏi / bài tập',
-      sections: questions.slice(0, MAX_TOP_SECTIONS).map((q, idx, arr) => ({
+      sections: questions.slice(0, maxTopSections).map((q, idx, arr) => ({
         id: `q-${idx + 1}`,
-        level: 'question',
+        level: 'cau_hoi',
         label: q.label,
         title: q.title,
         shortTitle: q.shortTitle,
-        pageFrom: q.page,
-        pageTo: computeEndPage(q, arr[idx + 1] || null, maxPage),
+        trang_bat_dau: q.page,
+        trang_ket_thuc: computeEndPage(q, arr[idx + 1] || null, maxPage),
         children: [],
       })),
     };
   }
 
   // Case 5: Numbered / Roman / Letter Major Sections
-  const majorOrCapsCount = sectionCandidates.filter(
-    (s) => s.isMajor || s.isAllCaps,
-  ).length;
+  const majorOrCapsCount = sectionCandidates.filter((s) => s.isMajor || s.isAllCaps).length;
   const filteredSections = [];
   const seenSec = new Set();
   for (const sec of sectionCandidates) {
@@ -590,7 +582,7 @@ export function extractDocumentStructure(pages = [], explicitPageCount = null) {
     }
     seenSec.add(sec.key);
     filteredSections.push(sec);
-    if (filteredSections.length >= MAX_TOP_SECTIONS) break;
+    if (filteredSections.length >= maxTopSections) break;
   }
 
   if (filteredSections.length >= 2) {
@@ -603,8 +595,8 @@ export function extractDocumentStructure(pages = [], explicitPageCount = null) {
         label: sec.label ? `Mục ${sec.label}` : '',
         title: sec.title,
         shortTitle: sec.shortTitle,
-        pageFrom: sec.page,
-        pageTo: computeEndPage(sec, arr[idx + 1] || null, maxPage),
+        trang_bat_dau: sec.page,
+        trang_ket_thuc: computeEndPage(sec, arr[idx + 1] || null, maxPage),
         children: [],
       })),
     };
@@ -631,13 +623,13 @@ export function extractDocumentStructure(pages = [], explicitPageCount = null) {
       const key = foldTopic(cleaned);
       const prev = slideGroups[slideGroups.length - 1];
       if (prev && prev.key === key) {
-        prev.pageTo = pageNumber;
+        prev.trang_ket_thuc = pageNumber;
       } else if (!slideGroups.some((g) => g.key === key)) {
         slideGroups.push({
           key,
           title: cleaned,
-          pageFrom: pageNumber,
-          pageTo: pageNumber,
+          trang_bat_dau: pageNumber,
+          trang_ket_thuc: pageNumber,
         });
       }
     }
@@ -645,7 +637,7 @@ export function extractDocumentStructure(pages = [], explicitPageCount = null) {
 
   if (
     slideGroups.length >= 2 &&
-    slideGroups.length <= MAX_TOP_SECTIONS &&
+    slideGroups.length <= maxTopSections &&
     slideGroups.length >= Math.min(3, activePages.length)
   ) {
     return {
@@ -657,9 +649,9 @@ export function extractDocumentStructure(pages = [], explicitPageCount = null) {
         label: `Phần ${idx + 1}`,
         title: g.title,
         shortTitle: g.title,
-        pageFrom: g.pageFrom,
-        pageTo: arr[idx + 1]
-          ? Math.max(g.pageTo, arr[idx + 1].pageFrom - 1)
+        trang_bat_dau: g.trang_bat_dau,
+        trang_ket_thuc: arr[idx + 1]
+          ? Math.max(g.trang_ket_thuc, arr[idx + 1].trang_bat_dau - 1)
           : maxPage,
         children: [],
       })),
@@ -678,8 +670,8 @@ export function extractDocumentStructure(pages = [], explicitPageCount = null) {
         label: `Phần ${idx}`,
         title: `Phần ${idx} (Trang ${start}–${end})`,
         shortTitle: `Trang ${start}–${end}`,
-        pageFrom: start,
-        pageTo: end,
+        trang_bat_dau: start,
+        trang_ket_thuc: end,
         children: [],
       });
     }
@@ -702,8 +694,8 @@ export function extractDocumentStructure(pages = [], explicitPageCount = null) {
           label: sec.label ? `Mục ${sec.label}` : '',
           title: sec.title,
           shortTitle: sec.shortTitle,
-          pageFrom: sec.page,
-          pageTo: maxPage,
+          trang_bat_dau: sec.page,
+          trang_ket_thuc: maxPage,
           children: [],
         },
       ],
@@ -721,9 +713,7 @@ export function extractDocumentTopics(pages = []) {
     structure.sections.length === 1 &&
     structure.sections[0].children?.length
   ) {
-    return structure.sections[0].children
-      .map((c) => c.title)
-      .slice(0, MAX_TOP_SECTIONS);
+    return structure.sections[0].children.map((c) => c.title).slice(0, MAX_TOP_SECTIONS);
   }
   return structure.sections.map((s) => s.title).slice(0, MAX_TOP_SECTIONS);
 }

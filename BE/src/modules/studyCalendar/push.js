@@ -28,12 +28,12 @@ export function validPushEndpoint(endpoint) {
   }
 }
 
-export async function pushSubscription(pool, owner, input) {
+export async function pushSubscription(pool, ma_nguoi_dung, input) {
   if (!validPushEndpoint(input.endpoint))
     throw new AppError(422, 'INVALID_PUSH_ENDPOINT', 'Dịch vụ thông báo không được hỗ trợ.');
-  return withOwnerLock(pool, owner, (db) =>
+  return withOwnerLock(pool, ma_nguoi_dung, (db) =>
     transaction(db, async () => {
-      const [plans] = await sessionRepository.planNotificationState(db, owner);
+      const [plans] = await sessionRepository.planNotificationState(db, ma_nguoi_dung);
       if (!plans.length)
         throw new AppError(422, 'PLAN_REQUIRED', 'Tạo kế hoạch học trước khi bật nhắc nền.');
       const plan = plans[0],
@@ -58,7 +58,7 @@ export async function pushSubscription(pool, owner, input) {
 // acknowledgements so edits, read state and subscription changes are preserved.
 export async function deliverStudyPush(
   pool,
-  owner,
+  ma_nguoi_dung,
   inbox,
   config,
   send = (...args) => webpush.sendNotification(...args),
@@ -71,7 +71,7 @@ export async function deliverStudyPush(
   if (!due.length) return;
   const [plans] = await tables.plans.find(
     pool,
-    { ma_nguoi_dung: owner },
+    { ma_nguoi_dung: ma_nguoi_dung },
     { columns: ['ma_ke_hoach', 'dieu_kien_hoc'], orderBy: 'ma_ke_hoach', limit: 1 },
   );
   if (!plans.length) return;
@@ -94,7 +94,7 @@ export async function deliverStudyPush(
           body: 'Bạn có thông báo học tập mới. Mở lịch để xem buổi học.',
           url:
             pending.length === 1 && pending[0].kind !== 'cancelled'
-              ? `/app/study-calendar/sessions/${pending[0].session.id}`
+              ? `/app/study-calendar/sessions/${pending[0].session.ma_buoi_hoc}`
               : '/app/study-calendar',
           tag: `study-${id}`,
         }),
@@ -112,11 +112,11 @@ export async function deliverStudyPush(
       if ([404, 410].includes(error.statusCode)) expired = true;
       else continue; // Retry next worker tick; never mark delivered after failure.
     }
-    await withOwnerLock(pool, owner, (db) =>
+    await withOwnerLock(pool, ma_nguoi_dung, (db) =>
       transaction(db, async () => {
         const [rows] = await tables.plans.find(
           db,
-          { ma_ke_hoach: plan.ma_ke_hoach, ma_nguoi_dung: owner },
+          { ma_ke_hoach: plan.ma_ke_hoach, ma_nguoi_dung: ma_nguoi_dung },
           { columns: ['dieu_kien_hoc'], forUpdate: true },
         );
         if (!rows.length) return;

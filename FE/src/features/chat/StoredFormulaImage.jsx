@@ -7,8 +7,8 @@ export function StoredFormulaImage({ block, onOpen, citation }) {
   const renderedImage = useRef(null);
   const { data: auth } = useAuth();
   const image = useQuery({
-    queryKey: ["stored-formula", auth?.user.id, block.imagePath],
-    enabled: !!auth,
+    queryKey: ["stored-formula", auth?.user.ma_nguoi_dung, block.imagePath],
+    enabled: !!auth && !citation.sourceDeleted,
     queryFn: async ({ signal }) =>
       (await api(block.imagePath, { raw: true, signal })).blob(),
     staleTime: 60000,
@@ -23,24 +23,25 @@ export function StoredFormulaImage({ block, onOpen, citation }) {
     renderedImage.current.src = objectUrl;
     return () => URL.revokeObjectURL(objectUrl);
   }, [image.data]);
+  if (citation.sourceDeleted) return <p className="hint">Không thể mở ảnh: nguồn không còn khả dụng.</p>;
   if (image.isError)
     return (
       <p role="status">
-        Chưa tải được ảnh công thức.{" "}
+        Chưa tải được ảnh {block.mediaKind === "table" ? "bảng" : "công thức"}.{" "}
         <Button onClick={() => image.refetch()}>Thử lại</Button>
       </p>
     );
   return (
-    <figure className="answer-formula">
+    <figure className={block.mediaKind === 'table' ? 'answer-source-table-image' : 'answer-formula'}>
       {image.data ? (
-        <img
+        <button type="button" className="answer-source-image-open" aria-label={`Mở ảnh nguồn trang ${citation.trang_bat_dau}`}
+          onClick={() => onOpen?.(citation)}><img
           ref={renderedImage}
-          alt="Công thức từ tài liệu gốc"
+          alt={block.mediaKind === "table" ? "Bảng từ tài liệu gốc" : "Công thức từ tài liệu gốc"}
           style={{ display: "block", maxWidth: "100%", height: "auto" }}
-          onClick={() => onOpen?.(citation)}
-        />
+        /></button>
       ) : (
-        <p>Đang tải công thức…</p>
+        <p>{block.mediaKind === "table" ? "Đang tải bảng…" : "Đang tải công thức…"}</p>
       )}
     </figure>
   );

@@ -31,9 +31,9 @@ export function DocumentDistribution({ data }) {
   return (
     <article className="dashboard-card">
     <h2>Trạng thái PDF · hiện tại</h2>{!data.charts.documentStates.length?<p>Chưa có tài liệu đang sử dụng.</p>:data.charts.documentStates.map(row=>
-    <div className="dashboard-distribution" key={row.status}>
-    <span>{labels[row.status]??row.status}</span>
-    <meter min="0" max={Math.max(1,data.totals.documents.total)} value={row.count} aria-label={labels[row.status]??row.status}/>
+    <div className="dashboard-distribution" key={row.trang_thai}>
+    <span>{labels[row.trang_thai]??row.trang_thai}</span>
+    <meter min="0" max={Math.max(1,data.totals.documents.total)} value={row.count} aria-label={labels[row.trang_thai]??row.trang_thai}/>
     <strong>{number(row.count)}</strong>
     </div>)}</article>
   );

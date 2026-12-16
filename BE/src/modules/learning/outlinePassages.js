@@ -7,20 +7,20 @@ export function outlinePassages(sources, policy) {
   const views = [],
     positions = new Map();
   for (const source of sources) {
-    for (let start = 0; start < source.content.length;) {
-      let end = Math.min(source.content.length, start + size);
-      if (end < source.content.length) {
-        const boundary = source.content.slice(start, end).search(/\s+\S*$/u);
+    for (let start = 0; start < source.noi_dung.length;) {
+      let end = Math.min(source.noi_dung.length, start + size);
+      if (end < source.noi_dung.length) {
+        const boundary = source.noi_dung.slice(start, end).search(/\s+\S*$/u);
         if (boundary > size / 2) end = start + boundary;
         // Do not cut a surrogate pair in a word with no whitespace.
-        if (/[\uD800-\uDBFF]/u.test(source.content[end - 1])) end--;
+        if (/[\uD800-\uDBFF]/u.test(source.noi_dung[end - 1])) end--;
       }
-      const chunkId = `${source.chunkId}@${start}`;
-      positions.set(chunkId, { chunkId: source.chunkId, start });
+      const ma_doan_tai_lieu = `${source.ma_doan_tai_lieu}@${start}`;
+      positions.set(ma_doan_tai_lieu, { ma_doan_tai_lieu: source.ma_doan_tai_lieu, start });
       views.push({
         ...source,
-        chunkId,
-        content: source.content.slice(start, end),
+        ma_doan_tai_lieu,
+        noi_dung: source.noi_dung.slice(start, end),
         sourceStart: Number.isFinite(source.sourceStart) ? source.sourceStart + start : undefined,
         layoutWarnings: [],
       });
@@ -30,10 +30,10 @@ export function outlinePassages(sources, policy) {
   return groupSources(views).map((group) => ({
     ...group,
     origins: group.origins.map((origin) => {
-      const position = positions.get(origin.chunkId);
+      const position = positions.get(origin.ma_doan_tai_lieu);
       return {
         ...origin,
-        chunkId: position.chunkId,
+        ma_doan_tai_lieu: position.ma_doan_tai_lieu,
         start: position.start + origin.start,
         end: position.start + origin.end,
       };

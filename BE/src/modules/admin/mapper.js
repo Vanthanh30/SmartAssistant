@@ -1,10 +1,10 @@
 import { fromDb } from '../../helpers/values.js';
 export const userDto = (u) => ({
-  id: String(u.ma_nguoi_dung),
-  fullName: u.ho_ten,
+  ma_nguoi_dung: String(u.ma_nguoi_dung),
+  ho_ten: u.ho_ten,
   email: u.email,
-  role: fromDb(u.vai_tro),
-  status: fromDb(u.trang_thai),
-  createdAt: u.ngay_tao,
-  updatedAt: null,
+  vai_tro: fromDb(u.vai_tro),
+  trang_thai: fromDb(u.trang_thai),
+  ngay_tao: u.ngay_tao,
+  ngay_cap_nhat: null,
 });

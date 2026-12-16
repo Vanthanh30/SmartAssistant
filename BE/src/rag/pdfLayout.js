@@ -1,8 +1,4 @@
-import {
-  geometryRows,
-  columnReadingOrder,
-  pdfTextLines,
-} from '../../../FE/src/features/chat/pdfTextGeometry.js';
+import { geometryRows, columnReadingOrder } from '../../../FE/src/features/chat/pdfTextGeometry.js';
 
 const fold = (text) =>
   text.normalize('NFD').replace(/\p{M}/gu, '').replace(/[đĐ]/g, 'd').toLowerCase();
@@ -277,10 +273,4 @@ export function finalizePdfLayout(pages) {
     }));
   }
   return result;
-}
-
-export function legacyPdfText(items) {
-  return pdfTextLines(items)
-    .map((row) => row.text)
-    .join('\n');
 }

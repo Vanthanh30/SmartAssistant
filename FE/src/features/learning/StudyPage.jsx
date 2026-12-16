@@ -1,4 +1,8 @@
 import { api } from "../../lib/api.js";
+import { normalizeStoredFields } from '../../lib/storedFieldNames.js';
+import { TextAnswerFeedback, TextAnswerPractice } from './TextQuizAnswer.jsx';
+import { hasQuizAnswer, quizSubmission, isTextQuizItem } from './quizAnswerModel.js';
+import { formatQuestionParts, quizModePresentation } from './quizPresentation.js';
 import {
   Layers,
   CheckCircle2,
@@ -9,7 +13,7 @@ import {
   Target,
 } from "lucide-react";
 import { SectionHeading } from "../../components/SectionHeading.jsx";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { useAuth } from "../auth/useAuth.js";
@@ -24,42 +28,10 @@ import {
   submitAttempt,
 } from "./api.js";
 
-function formatQuestionParts(rawPrompt = "") {
-  const cleaned = rawPrompt.replace(/^Theo tài liệu,\s*/iu, "").trim();
-  const newlineIdx = cleaned.indexOf("\n");
-  let instruction = cleaned;
-  let statement = "";
-  if (newlineIdx > 0) {
-    instruction = cleaned.slice(0, newlineIdx).trim();
-    statement = cleaned.slice(newlineIdx + 1).trim();
-  } else {
-    const colonQuote = cleaned.match(/^(.+?:\s*)["'“‘](.+?)["'”’]([.?!]?)$/u);
-    if (colonQuote) {
-      instruction = colonQuote[1].trim();
-      statement = colonQuote[2].trim();
-    } else {
-      const colonFormula = cleaned.match(/^(Áp dụng\s+[^:]+:\s*)(.+)$/iu);
-      if (colonFormula) {
-        instruction = colonFormula[1].trim();
-        statement = colonFormula[2].trim();
-      }
-    }
-  }
-  if (statement) {
-    statement = statement
-      .replace(/^["'“‘]|["'”’]$/gu, "")
-      .replace(/(?<!_\s*)\(([a-zA-Z\s/]+)\)/g, "___ ($1)");
-  } else {
-    instruction = instruction.replace(
-      /(?<!_\s*)\(([a-zA-Z]+)\)(?=\s+[a-zA-Z])/g,
-      "___ ($1)",
-    );
-  }
-  return { instruction, statement };
-}
+const EMPTY_ITEMS = [];
 
-function ProgressReport({ progress, kind, onSelectItem, onStartWeakDrill }) {
-  if (!progress || progress.completedAttempts < 1) return null;
+function ProgressReport({ progress, loai_bai: kind, onSelectItem, onStartWeakDrill }) {
+  if (!progress || progress.so_lan_hoan_thanh < 1) return null;
   const label = kind === "quiz" ? "điểm" : "%";
   const delta = progress.scoreDelta;
   const prevDelta = progress.deltaFromPrevious;
@@ -71,7 +43,7 @@ function ProgressReport({ progress, kind, onSelectItem, onStartWeakDrill }) {
     >
       <div className="study-progress-header">
         <h4>
-          Đo lường độ tiến bộ ({progress.completedAttempts} lượt hoàn thành)
+          Đo lường độ tiến bộ ({progress.so_lan_hoan_thanh} lượt hoàn thành)
         </h4>
         {delta != null && (
           <span
@@ -89,13 +61,13 @@ function ProgressReport({ progress, kind, onSelectItem, onStartWeakDrill }) {
         <div className="study-metric-card">
           <small>Lần đầu</small>
           <strong>
-            {progress.firstScore ?? 0} {label}
+            {progress.diem_lan_dau ?? 0} {label}
           </strong>
         </div>
         <div className="study-metric-card">
           <small>Gần nhất</small>
           <strong>
-            {progress.latestScore ?? 0} {label}
+            {progress.diem_gan_nhat ?? 0} {label}
           </strong>
           {prevDelta != null && prevDelta !== 0 && (
             <span className="study-metric-change">
@@ -106,7 +78,7 @@ function ProgressReport({ progress, kind, onSelectItem, onStartWeakDrill }) {
         <div className="study-metric-card">
           <small>Cao nhất</small>
           <strong>
-            {progress.bestScore ?? 0} {label}
+            {progress.diem_cao_nhat ?? 0} {label}
           </strong>
         </div>
         <div className="study-metric-card">
@@ -121,16 +93,16 @@ function ProgressReport({ progress, kind, onSelectItem, onStartWeakDrill }) {
           <small>Biểu đồ tiến trình qua các lần làm:</small>
           <div className="study-trend-bars">
             {progress.trend.map((t) => (
-              <div key={t.id} className="study-trend-item">
+              <div key={t.ma_lan_lam_bai} className="study-trend-item">
                 <div className="study-trend-bar-track">
                   <div
                     className="study-trend-bar-fill"
                     style={{
-                      height: `${Math.max(8, Math.min(100, t.score))}%`,
+                      height: `${Math.max(8, Math.min(100, t.diem))}%`,
                     }}
                   />
                 </div>
-                <strong>{Math.round(t.score)}%</strong>
+                <strong>{Math.round(t.diem)}%</strong>
                 <span>Lần {t.attemptNumber}</span>
               </div>
             ))}
@@ -145,17 +117,17 @@ function ProgressReport({ progress, kind, onSelectItem, onStartWeakDrill }) {
           </h5>
           <ul>
             {progress.improvedItems.map((item) => (
-              <li key={item.itemId}>
+              <li key={item.ma_cau_hoi}>
                 <button
                   type="button"
                   className="study-progress-jump"
-                  onClick={() => onSelectItem(item.position - 1)}
+                  onClick={() => onSelectItem(item.thu_tu - 1)}
                 >
                   <span className="study-progress-jump-badge">
-                    Mục {item.position}
+                    Mục {item.thu_tu}
                   </span>
                   <span className="study-progress-jump-text">
-                    {item.prompt}
+                    {item.noi_dung_cau_hoi}
                   </span>
                 </button>
               </li>
@@ -177,20 +149,20 @@ function ProgressReport({ progress, kind, onSelectItem, onStartWeakDrill }) {
           </div>
           <ul tabIndex={0} aria-label="Các câu hoặc thẻ cần ôn kỹ thêm">
             {progress.weakItems.map((item) => (
-              <li key={item.itemId}>
+              <li key={item.ma_cau_hoi}>
                 <button
                   type="button"
                   className="study-progress-jump"
-                  onClick={() => onSelectItem(item.position - 1)}
+                  onClick={() => onSelectItem(item.thu_tu - 1)}
                 >
                   <span className="study-progress-jump-badge">
-                    Mục {item.position}
+                    Mục {item.thu_tu}
                     {item.failCount >= 2
                       ? ` · Chưa đạt ${item.failCount} lần`
                       : ""}
                   </span>
                   <span className="study-progress-jump-text">
-                    {item.prompt}
+                    {item.noi_dung_cau_hoi}
                   </span>
                 </button>
               </li>
@@ -203,22 +175,22 @@ function ProgressReport({ progress, kind, onSelectItem, onStartWeakDrill }) {
 }
 
 export function StudyPage() {
-  const { setId } = useParams();
+  const { ma_bai_on_tap } = useParams();
   const [params] = useSearchParams();
   return (
-    <StudyContent key={`${setId}:${params.get("attempt") ?? ""}`} setId={setId} />
+    <StudyContent key={`${ma_bai_on_tap}:${params.get("attempt") ?? ""}`} ma_bai_on_tap={ma_bai_on_tap} />
   );
 }
 
-export function StudyContent({ setId, embedded = false }) {
+export function StudyContent({ ma_bai_on_tap, embedded = false }) {
   const { data: auth } = useAuth();
   const supportsLearningAttempts = auth.schemaVersion === 16;
   const client = useQueryClient();
   const [params, updateParams] = useSearchParams();
   const attemptParam = embedded ? "studyAttempt" : "attempt";
-  const attemptId = params.get(attemptParam);
-  const draftStorageKey = attemptId
-    ? `study-draft:${auth.user.id}:${attemptId}`
+  const ma_lan_lam_bai = params.get(attemptParam);
+  const draftStorageKey = ma_lan_lam_bai
+    ? `study-draft:${auth.user.ma_nguoi_dung}:${ma_lan_lam_bai}`
     : null;
 
   function setParams(value) {
@@ -235,7 +207,7 @@ export function StudyContent({ setId, embedded = false }) {
   const [index, setIndex] = useState(() => {
     if (!draftStorageKey) return 0;
     try {
-      const saved = JSON.parse(sessionStorage.getItem(draftStorageKey) || "{}");
+      const saved = normalizeStoredFields(JSON.parse(sessionStorage.getItem(draftStorageKey) || "{}"));
       return Number.isInteger(saved.index) && saved.index >= 0 ? saved.index : 0;
     } catch {
       return 0;
@@ -246,7 +218,7 @@ export function StudyContent({ setId, embedded = false }) {
   const [answers, setAnswers] = useState(() => {
     if (!draftStorageKey) return {};
     try {
-      const saved = JSON.parse(sessionStorage.getItem(draftStorageKey) || "{}");
+      const saved = normalizeStoredFields(JSON.parse(sessionStorage.getItem(draftStorageKey) || "{}"));
       return saved.answers && typeof saved.answers === "object"
         ? saved.answers
         : {};
@@ -261,29 +233,33 @@ export function StudyContent({ setId, embedded = false }) {
   const [submissionLocked, setSubmissionLocked] = useState(false);
 
   const set = useQuery({
-    queryKey: ["learning", "set", auth.user.id, setId],
-    queryFn: ({ signal }) => getSet(setId, signal),
+    queryKey: ["learning", "set", auth.user.ma_nguoi_dung, ma_bai_on_tap],
+    queryFn: ({ signal }) => getSet(ma_bai_on_tap, signal),
     retry: false,
   });
-  const attemptKey = ["learning", "attempt", auth.user.id, attemptId];
+  const attemptKey = ["learning", "attempt", auth.user.ma_nguoi_dung, ma_lan_lam_bai];
   const attempt = useQuery({
     queryKey: attemptKey,
-    queryFn: ({ signal }) => getAttempt(attemptId, signal),
-    enabled: !!attemptId,
+    queryFn: ({ signal }) => getAttempt(ma_lan_lam_bai, signal),
+    enabled: !!ma_lan_lam_bai,
     retry: false,
   });
-  const historyKey = ["learning", "attempts", auth.user.id, setId];
+  const historyKey = ["learning", "attempts", auth.user.ma_nguoi_dung, ma_bai_on_tap];
   const history = useQuery({
     queryKey: historyKey,
-    queryFn: ({ signal }) => listAttempts(setId, signal),
-    enabled: set.data?.kind === "quiz" || supportsLearningAttempts,
+    queryFn: ({ signal }) => listAttempts(ma_bai_on_tap, signal),
+    enabled: set.data?.loai_bai === "quiz" || supportsLearningAttempts,
     retry: false,
   });
 
   const data = set.data;
-  const activeAttempt = attempt.data?.setId === setId ? attempt.data : null;
-  const completed = !!activeAttempt?.completedAt;
-  const items = activeAttempt?.set.items ?? data?.items ?? [];
+  const activeAttempt = attempt.data?.ma_bai_on_tap === ma_bai_on_tap ? attempt.data : null;
+  const completed = !!activeAttempt?.hoan_thanh_luc;
+  const items = activeAttempt?.set.items ?? data?.items ?? EMPTY_ITEMS;
+  const typedQuiz = data?.loai_bai === 'quiz' && isTextQuizItem(items[index], data);
+  const quizPresentation = quizModePresentation(
+    data?.quizAnswerMode === 'mixed' ? 'mixed' : typedQuiz ? 'text' : 'choice',
+  );
 
   useEffect(() => {
     if (!draftStorageKey || completed) return;
@@ -300,15 +276,15 @@ export function StudyContent({ setId, embedded = false }) {
   const start = useMutation({
     mutationFn: () => {
       startRequest.current ??= crypto.randomUUID();
-      return startAttempt(setId, startRequest.current, auth.csrfToken);
+      return startAttempt(ma_bai_on_tap, startRequest.current, auth.csrfToken);
     },
     retry: false,
     onSuccess: (result) => {
       client.setQueryData(
-        ["learning", "attempt", auth.user.id, result.id],
+        ["learning", "attempt", auth.user.ma_nguoi_dung, result.ma_lan_lam_bai],
         result,
       );
-      setParams({ attempt: result.id });
+      setParams({ attempt: result.ma_lan_lam_bai });
       setIndex(0);
       setAnswers({});
       setWeakDrill(null);
@@ -328,7 +304,7 @@ export function StudyContent({ setId, embedded = false }) {
   });
 
   const submit = useMutation({
-    mutationFn: (payload) => submitAttempt(attemptId, payload, auth.csrfToken),
+    mutationFn: (payload) => submitAttempt(ma_lan_lam_bai, payload, auth.csrfToken),
     retry: false,
     onSuccess: (result) => {
       if (draftStorageKey) {
@@ -339,32 +315,41 @@ export function StudyContent({ setId, embedded = false }) {
         }
       }
       client.setQueryData(
-        ["learning", "attempt", auth.user.id, result.id],
+        ["learning", "attempt", auth.user.ma_nguoi_dung, result.ma_lan_lam_bai],
         result,
       );
       client.invalidateQueries({ queryKey: historyKey });
-      client.invalidateQueries({ queryKey: ["session-practice", auth.user.id] });
+      client.invalidateQueries({ queryKey: ["session-practice", auth.user.ma_nguoi_dung] });
     },
-    onError: () => client.invalidateQueries({ queryKey: attemptKey }),
+    onError: (error) => {
+      if (['QUIZ_GRADING_UNAVAILABLE', 'GRADING_CONTEXT_CHANGED', 'INVALID_ANSWER_KIND', 'INVALID_ANSWERS'].includes(error.code)) {
+        submission.current = null;
+        setSubmissionLocked(false);
+      }
+      client.invalidateQueries({ queryKey: attemptKey });
+    },
   });
 
   const confirm = useMutation({
     mutationFn: (body) =>
-      api(`/learning-attempts/${attemptId}/confirm-answer`, {
+      api(`/learning-attempts/${ma_lan_lam_bai}/confirm-answer`, {
         method: "POST",
         body,
         csrfToken: auth.csrfToken,
+        timeoutMs: 210000,
       }),
+    retry: false,
+    onError: () => client.invalidateQueries({ queryKey: attemptKey }),
     onSuccess: (result, body) => {
       client.setQueryData(
-        ["learning", "attempt", auth.user.id, result.id],
+        ["learning", "attempt", auth.user.ma_nguoi_dung, result.ma_lan_lam_bai],
         result,
       );
-      if (body.memory) {
+      if (body.muc_do_ghi_nho) {
         const nextIndex = items.findIndex(
           (item, itemIndex) =>
             itemIndex > index &&
-            !result.answers.some((answer) => answer.itemId === item.id),
+            !result.answers.some((answer) => answer.ma_cau_hoi === item.ma_cau_hoi),
         );
         if (nextIndex >= 0) {
           setIndex(nextIndex);
@@ -377,123 +362,110 @@ export function StudyContent({ setId, embedded = false }) {
     },
   });
 
-  useEffect(() => {
-    if (!data || !items.length || weakDrill) return;
-    const onKeyDown = (e) => {
-      const tag = document.activeElement?.tagName;
-      if (
-        tag === "INPUT" ||
-        tag === "TEXTAREA" ||
-        tag === "SELECT" ||
-        document.activeElement?.isContentEditable ||
-        e.metaKey ||
-        e.ctrlKey ||
-        e.altKey
-      ) {
-        return;
-      }
-      if (data.kind === "flashcards") {
-        const currentCard = items[index];
-        if (!currentCard) return;
-        if (e.code === "Space") {
-          e.preventDefault();
-          if (supportsLearningAttempts && !activeAttempt && !start.isPending) {
-            start.mutate();
-          }
-          setFlipped((v) => !v);
-        } else if (e.key === "ArrowLeft" && index > 0) {
-          e.preventDefault();
-          setIndex((i) => i - 1);
-          setFlipped(false);
-          setCitation(null);
-        } else if (e.key === "ArrowRight" && index < items.length - 1) {
-          e.preventDefault();
-          setIndex((i) => i + 1);
-          setFlipped(false);
-          setCitation(null);
-        } else if (
-          supportsLearningAttempts &&
-          flipped &&
-          activeAttempt &&
-          !completed &&
-          !confirm.isPending &&
-          !activeAttempt.answers.some((a) => a.itemId === currentCard.id) &&
-          ["1", "2", "3", "4"].includes(e.key)
-        ) {
-          e.preventDefault();
-          const mem = ["again", "hard", "good", "easy"][Number(e.key) - 1];
-          confirm.mutate({ itemId: currentCard.id, memory: mem });
+  const handleStudyKeyDown = useEffectEvent((e) => {
+    const tag = document.activeElement?.tagName;
+    if (
+      tag === "INPUT" ||
+      tag === "TEXTAREA" ||
+      tag === "SELECT" ||
+      document.activeElement?.isContentEditable ||
+      e.metaKey ||
+      e.ctrlKey ||
+      e.altKey
+    ) {
+      return;
+    }
+    if (data.loai_bai === "flashcards") {
+      const currentCard = items[index];
+      if (!currentCard) return;
+      if (e.code === "Space") {
+        e.preventDefault();
+        if (supportsLearningAttempts && !activeAttempt && !start.isPending) {
+          start.mutate();
         }
-        return;
-      }
-
-      if (!attemptId || !activeAttempt) return;
-      const currentItem = items[index];
-      if (!currentItem) return;
-      const savedAns = activeAttempt.answers.find(
-        (a) => a.itemId === currentItem.id,
-      );
-      const revealed = completed || !!savedAns?.locked;
-      const locked =
-        revealed || submit.isPending || submissionLocked || confirm.isPending;
-
-      const keyUpper = e.key.toUpperCase();
-      const choiceMap = { "1": 0, "2": 1, "3": 2, "4": 3, A: 0, B: 1, C: 2, D: 3 };
-      if (!locked && Object.hasOwn(choiceMap, keyUpper)) {
-        const choiceIdx = choiceMap[keyUpper];
-        if (choiceIdx < (currentItem.choices?.length || 0)) {
-          e.preventDefault();
-          setAnswers((v) => ({ ...v, [currentItem.id]: choiceIdx }));
-        }
-      } else if (e.key === "ArrowLeft" && index > 0 && !submit.isPending) {
+        setFlipped((v) => !v);
+      } else if (e.key === "ArrowLeft" && index > 0) {
         e.preventDefault();
         setIndex((i) => i - 1);
+        setFlipped(false);
+        setCitation(null);
+      } else if (e.key === "ArrowRight" && index < items.length - 1) {
+        e.preventDefault();
+        setIndex((i) => i + 1);
+        setFlipped(false);
         setCitation(null);
       } else if (
-        e.key === "ArrowRight" &&
-        index < items.length - 1 &&
-        !submit.isPending &&
-        (completed ||
-          answers[currentItem.id] !== undefined ||
-          savedAns?.locked)
+        supportsLearningAttempts &&
+        flipped &&
+        activeAttempt &&
+        !completed &&
+        !confirm.isPending &&
+        !activeAttempt.answers.some((a) => a.ma_cau_hoi === currentCard.ma_cau_hoi) &&
+        ["1", "2", "3", "4"].includes(e.key)
       ) {
+        e.preventDefault();
+        const mem = ["again", "hard", "good", "easy"][Number(e.key) - 1];
+        confirm.mutate({ ma_cau_hoi: currentCard.ma_cau_hoi, muc_do_ghi_nho: mem });
+      }
+      return;
+    }
+
+    if (!ma_lan_lam_bai || !activeAttempt) return;
+    const currentItem = items[index];
+    if (!currentItem) return;
+    const savedAns = activeAttempt.answers.find(
+      (a) => a.ma_cau_hoi === currentItem.ma_cau_hoi,
+    );
+    const revealed = completed || !!savedAns?.locked;
+    const locked =
+      revealed || submit.isPending || submissionLocked || confirm.isPending;
+
+    const keyUpper = e.key.toUpperCase();
+    const choiceMap = { 1: 0, 2: 1, 3: 2, 4: 3, A: 0, B: 1, C: 2, D: 3 };
+    if (!typedQuiz && !locked && Object.hasOwn(choiceMap, keyUpper)) {
+      const choiceIdx = choiceMap[keyUpper];
+      if (choiceIdx < (currentItem.phuong_an?.length || 0)) {
+        e.preventDefault();
+        setAnswers((v) => ({ ...v, [currentItem.ma_cau_hoi]: choiceIdx }));
+      }
+    } else if (e.key === "ArrowLeft" && index > 0 && !submit.isPending) {
+      e.preventDefault();
+      setIndex((i) => i - 1);
+      setCitation(null);
+    } else if (
+      e.key === "ArrowRight" &&
+      index < items.length - 1 &&
+      !submit.isPending &&
+      (completed || answers[currentItem.ma_cau_hoi] !== undefined || savedAns?.locked)
+    ) {
+      e.preventDefault();
+      setIndex((i) => i + 1);
+      setCitation(null);
+    } else if (e.key === "Enter") {
+      if (
+        !locked &&
+        supportsLearningAttempts &&
+        (hasQuizAnswer(answers[currentItem.ma_cau_hoi]) || answers[currentItem.ma_cau_hoi] === null)
+      ) {
+        e.preventDefault();
+        confirm.mutate({
+          ma_cau_hoi: currentItem.ma_cau_hoi,
+          tra_loi_nguoi_dung: answers[currentItem.ma_cau_hoi] ?? null,
+        });
+      } else if (revealed && index < items.length - 1) {
         e.preventDefault();
         setIndex((i) => i + 1);
         setCitation(null);
-      } else if (e.key === "Enter") {
-        if (
-          !locked &&
-          supportsLearningAttempts &&
-          answers[currentItem.id] !== undefined
-        ) {
-          e.preventDefault();
-          confirm.mutate({
-            itemId: currentItem.id,
-            choice: answers[currentItem.id] ?? null,
-          });
-        } else if (revealed && index < items.length - 1) {
-          e.preventDefault();
-          setIndex((i) => i + 1);
-          setCitation(null);
-        }
       }
-    };
+    }
+  });
+
+  useEffect(() => {
+    if (!data || !items.length || weakDrill) return;
+    const onKeyDown = (e) => handleStudyKeyDown(e);
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [
-    data,
-    items,
-    index,
-    flipped,
-    activeAttempt,
-    completed,
-    attemptId,
-    answers,
-    weakDrill,
-    confirm.isPending,
-    submit.isPending,
-    submissionLocked,
-  ]);
+  }, [data, items, weakDrill]);
 
   function selectAttempt(id) {
     setParams({ attempt: id });
@@ -508,15 +480,15 @@ export function StudyContent({ setId, embedded = false }) {
 
   function launchWeakDrill() {
     const weakIds = new Set(
-      (activeAttempt?.progress?.weakItems || []).map((w) => String(w.itemId)),
+      (activeAttempt?.progress?.weakItems || []).map((w) => String(w.ma_cau_hoi)),
     );
-    const subset = items.filter((it) => weakIds.has(String(it.id)));
+    const subset = items.filter((it) => weakIds.has(String(it.ma_cau_hoi)));
     if (!subset.length) return;
     setWeakDrill({
       items: subset,
       index: 0,
       flipped: false,
-      choices: {},
+      phuong_an: {},
       checked: {},
     });
     setCitation(null);
@@ -540,12 +512,12 @@ export function StudyContent({ setId, embedded = false }) {
             key={i}
             onClick={() => {
               setCitation(source);
-              setCitationItem(item.id);
+              setCitationItem(item.ma_cau_hoi);
             }}
           >
             <Quote size={15} aria-hidden="true" />
-            {source.fileName} · tr. {source.pageFrom}
-            {source.pageTo !== source.pageFrom ? `–${source.pageTo}` : ""}
+            {source.ten_tai_lieu} · tr. {source.trang_bat_dau}
+            {source.trang_ket_thuc !== source.trang_bat_dau ? `–${source.trang_ket_thuc}` : ""}
             {source.sourceDeleted ? " (nguồn không còn sẵn sàng)" : ""}
           </Button>
         ))}
@@ -555,19 +527,19 @@ export function StudyContent({ setId, embedded = false }) {
 
   if (weakDrill) {
     const drillItem = weakDrill.items[weakDrill.index];
-    const drillChosen = weakDrill.choices[drillItem.id];
-    const drillRevealed = !!weakDrill.checked[drillItem.id];
+    const drillChosen = weakDrill.phuong_an[drillItem.ma_cau_hoi];
+    const drillRevealed = !!weakDrill.checked[drillItem.ma_cau_hoi];
     const parts =
-      data.kind === "quiz" ? formatQuestionParts(drillItem.prompt) : null;
+      data.loai_bai === "quiz" ? formatQuestionParts(drillItem.noi_dung_cau_hoi) : null;
     const allChecked =
-      data.kind === "quiz" &&
-      weakDrill.items.every((it) => weakDrill.checked[it.id]);
+      data.loai_bai === "quiz" &&
+      weakDrill.items.every((it) => weakDrill.checked[it.ma_cau_hoi]);
     const drillCorrectCount =
-      data.kind === "quiz"
+      data.loai_bai === "quiz"
         ? weakDrill.items.filter(
             (it) =>
-              weakDrill.checked[it.id] &&
-              weakDrill.choices[it.id] === it.correctIndex,
+              weakDrill.checked[it.ma_cau_hoi] &&
+              weakDrill.phuong_an[it.ma_cau_hoi] === it.chi_so_dap_an,
           ).length
         : 0;
 
@@ -580,7 +552,7 @@ export function StudyContent({ setId, embedded = false }) {
             <strong>
               Chế độ ôn tập trung ({weakDrill.index + 1}/
               {weakDrill.items.length}{" "}
-              {data.kind === "quiz" ? "câu cần khắc phục" : "thẻ chưa thuộc"})
+              {data.loai_bai === "quiz" ? "câu cần khắc phục" : "thẻ chưa thuộc"})
             </strong>
             <small>
               Luyện dứt điểm các mục bạn làm sai trước khi bắt đầu lượt tính
@@ -592,7 +564,7 @@ export function StudyContent({ setId, embedded = false }) {
           </Button>
         </div>
 
-        {data.kind === "flashcards" ? (
+        {data.loai_bai === "flashcards" ? (
           <>
             <button
               type="button"
@@ -604,10 +576,10 @@ export function StudyContent({ setId, embedded = false }) {
               }
             >
               <span
-                key={`${drillItem.id}:${weakDrill.flipped}`}
+                key={`${drillItem.ma_cau_hoi}:${weakDrill.flipped}`}
                 className="study-flashcard-face"
               >
-                {weakDrill.flipped ? drillItem.answer : drillItem.prompt}
+                {weakDrill.flipped ? drillItem.dap_an : drillItem.noi_dung_cau_hoi}
               </span>
               <small className="study-flashcard-hint">
                 {weakDrill.flipped
@@ -657,12 +629,24 @@ export function StudyContent({ setId, embedded = false }) {
               )}
             </div>
           </>
+        ) : isTextQuizItem(drillItem, data) ? (
+          <>
+            <h3>{drillItem.noi_dung_cau_hoi}</h3>
+            <TextAnswerPractice key={drillItem.ma_cau_hoi} item={drillItem} />
+            {drillItem.citations?.length > 0 && sources(drillItem)}
+            <div className="quiz-navigation">
+              <Button disabled={weakDrill.index === 0} onClick={() => setWeakDrill((d) => ({ ...d, index: d.index - 1 }))}>← Câu trước</Button>
+              {weakDrill.index < weakDrill.items.length - 1
+                ? <Button onClick={() => setWeakDrill((d) => ({ ...d, index: d.index + 1 }))}>Câu tiếp →</Button>
+                : <Button variant="primary" disabled={start.isPending} onClick={() => { startRequest.current = null; start.mutate(); }}>Bắt đầu lượt mới</Button>}
+            </div>
+          </>
         ) : (
           <>
             <fieldset className="study-question">
               <legend className="study-question-header">
                 <span className="study-question-badge">
-                  Mục {drillItem.position}
+                  Mục {drillItem.thu_tu}
                 </span>
                 <span className="study-question-instruction">
                   {parts.instruction}
@@ -671,9 +655,9 @@ export function StudyContent({ setId, embedded = false }) {
               {parts.statement && (
                 <div className="study-question-statement">{parts.statement}</div>
               )}
-              {drillItem.choices.map((choice, j) => {
+              {drillItem.phuong_an.map((tra_loi_nguoi_dung, j) => {
                 const selected = drillChosen === j;
-                const isRight = drillRevealed && drillItem.correctIndex === j;
+                const isRight = drillRevealed && drillItem.chi_so_dap_an === j;
                 const isWrong = drillRevealed && selected && !isRight;
                 return (
                   <label
@@ -682,20 +666,20 @@ export function StudyContent({ setId, embedded = false }) {
                   >
                     <input
                       type="radio"
-                      name={`drill-${drillItem.id}`}
+                      name={`drill-${drillItem.ma_cau_hoi}`}
                       checked={selected}
                       disabled={drillRevealed}
                       onChange={() =>
                         setWeakDrill((d) => ({
                           ...d,
-                          choices: { ...d.choices, [drillItem.id]: j },
+                          phuong_an: { ...d.phuong_an, [drillItem.ma_cau_hoi]: j },
                         }))
                       }
                     />
                     <span className="study-choice-letter" aria-hidden="true">
                       {String.fromCharCode(65 + j)}
                     </span>
-                    <span className="study-choice-text">{choice}</span>
+                    <span className="study-choice-text">{tra_loi_nguoi_dung}</span>
                     {isRight && (
                       <span className="study-choice-badge">
                         <CheckCircle2 size={16} />
@@ -719,7 +703,7 @@ export function StudyContent({ setId, embedded = false }) {
                     onClick={() =>
                       setWeakDrill((d) => ({
                         ...d,
-                        checked: { ...d.checked, [drillItem.id]: true },
+                        checked: { ...d.checked, [drillItem.ma_cau_hoi]: true },
                       }))
                     }
                   >
@@ -728,10 +712,10 @@ export function StudyContent({ setId, embedded = false }) {
                 </div>
               ) : (
                 <div
-                  className={`study-answer study-answer--${drillChosen === drillItem.correctIndex ? "correct" : "incorrect"}`}
+                  className={`study-answer study-answer--${drillChosen === drillItem.chi_so_dap_an ? "tra_loi_dung" : "incorrect"}`}
                 >
                   <p className="study-answer-status">
-                    {drillChosen === drillItem.correctIndex ? (
+                    {drillChosen === drillItem.chi_so_dap_an ? (
                       <>
                         <CheckCircle2 size={19} /> Bạn đã khắc phục đúng câu này!
                       </>
@@ -742,8 +726,8 @@ export function StudyContent({ setId, embedded = false }) {
                       </>
                     )}
                   </p>
-                  {drillItem.explanation && (
-                    <p className="study-explanation">{drillItem.explanation}</p>
+                  {drillItem.giai_thich && (
+                    <p className="study-giai_thich">{drillItem.giai_thich}</p>
                   )}
                   {drillItem.citations?.length > 0 && (
                     <div className="study-answer-evidence">
@@ -793,10 +777,10 @@ export function StudyContent({ setId, embedded = false }) {
             </div>
           </>
         )}
-        {citation && citationItem === drillItem.id && (
+        {citation && citationItem === drillItem.ma_cau_hoi && (
           <CitationSource
             inline
-            key={`${citation.documentId}:${citation.chunkId}`}
+            key={`${citation.ma_tai_lieu}:${citation.ma_doan_tai_lieu}`}
             citation={citation}
             close={() => setCitation(null)}
           />
@@ -809,22 +793,25 @@ export function StudyContent({ setId, embedded = false }) {
     <section
       className={`study-panel study-player${embedded ? " study-player--embedded" : ""}`}
     >
-      {!embedded && <Link to={`/app/courses/${data.courseId}`}>← Về môn học</Link>}
+      {!embedded && <Link to={`/app/courses/${data.ma_mon_hoc}`}>← Về môn học</Link>}
       <SectionHeading
         icon={Layers}
-        eyebrow={data.kind === "quiz" ? "ÔN TẬP · QUIZ" : "ÔN TẬP · FLASHCARD"}
-        title={data.title}
+        eyebrow={data.loai_bai === "quiz" ? "ÔN TẬP · QUIZ" : "ÔN TẬP · FLASHCARD"}
+        title={data.ten_bai_on_tap}
       />
       <p>
-        {data.kind === "quiz" ? "Quiz trắc nghiệm" : "Flashcard"} ·{" "}
-        {data.itemCount} mục · dựa trên {data.sourceCount} trích đoạn.{" "}
-        {data.source === "manual"
+        {data.loai_bai === "quiz" ? quizPresentation.pageLabel : "Flashcard"} ·{" "}
+        {data.so_cau_hoi} mục · {data.knowledgeScope === "general"
+          ? "Kiến thức bổ sung ngoài tài liệu. Không dựa trên PDF."
+          : `dựa trên ${data.so_nguon} trích đoạn.`}{" "}
+        {data.knowledgeScope === "general" ? "Bộ học do AI tạo và kiểm tra nội dung."
+          : data.nguon_tao === "manual"
           ? "Thẻ do bạn tự nhập."
-          : data.source === "rules" || data.model?.startsWith("document-rules-")
+          : data.nguon_tao === "rules" || data.mo_hinh_tao?.startsWith("document-rules-")
             ? "Tạo từ tài liệu bằng quy tắc."
-            : `Mô hình: ${data.model || "chưa xác định"}. Cần đối chiếu nguồn.`}
+            : `Mô hình: ${data.mo_hinh_tao || "chưa xác định"}. Cần đối chiếu nguồn.`}
       </p>
-      {data.kind === "flashcards" ? (
+      {data.loai_bai === "flashcards" ? (
         card ? (
           <>
             <p aria-live="polite">
@@ -841,8 +828,8 @@ export function StudyContent({ setId, embedded = false }) {
                 setFlipped((v) => !v);
               }}
             >
-              <span key={`${card.id}:${flipped}`} className="study-flashcard-face">
-                {flipped ? card.answer : card.prompt}
+              <span key={`${card.ma_cau_hoi}:${flipped}`} className="study-flashcard-face">
+                {flipped ? card.dap_an : card.noi_dung_cau_hoi}
               </span>
               <small className="study-flashcard-hint">
                 {flipped
@@ -865,20 +852,20 @@ export function StudyContent({ setId, embedded = false }) {
                     ["hard", "Khó"],
                     ["good", "Nhớ"],
                     ["easy", "Rất nhớ"],
-                  ].map(([memory, label]) => (
+                  ].map(([muc_do_ghi_nho, label]) => (
                     <button
                       type="button"
-                      className={`study-memory-summary--${memory}`}
-                      key={memory}
+                      className={`study-memory-summary--${muc_do_ghi_nho}`}
+                      key={muc_do_ghi_nho}
                       onClick={() =>
-                        setSummaryGroup(summaryGroup === memory ? null : memory)
+                        setSummaryGroup(summaryGroup === muc_do_ghi_nho ? null : muc_do_ghi_nho)
                       }
                     >
                       {label}
                       <strong>
                         {
                           activeAttempt.answers.filter(
-                            (answer) => answer.memory === memory,
+                            (answer) => answer.muc_do_ghi_nho === muc_do_ghi_nho,
                           ).length
                         }
                       </strong>
@@ -894,39 +881,39 @@ export function StudyContent({ setId, embedded = false }) {
                           ["hard", "Khó"],
                           ["good", "Nhớ"],
                           ["easy", "Rất nhớ"],
-                        ].find(([memory]) => memory === summaryGroup)?.[1]
+                        ].find(([muc_do_ghi_nho]) => muc_do_ghi_nho === summaryGroup)?.[1]
                       }{" "}
                       · thẻ đã đánh giá
                     </h4>
                     {activeAttempt.answers
-                      .filter((answer) => answer.memory === summaryGroup)
+                      .filter((answer) => answer.muc_do_ghi_nho === summaryGroup)
                       .map((answer) => {
                         const item = items.find(
-                          (candidate) => candidate.id === answer.itemId,
+                          (candidate) => candidate.ma_cau_hoi === answer.ma_cau_hoi,
                         );
                         return item ? (
                           <button
                             type="button"
-                            key={item.id}
+                            key={item.ma_cau_hoi}
                             onClick={() => {
                               setIndex(items.indexOf(item));
                               setFlipped(true);
                               setCitation(null);
                             }}
                           >
-                            <strong>{item.prompt}</strong>
-                            <span>{item.answer}</span>
+                            <strong>{item.noi_dung_cau_hoi}</strong>
+                            <span>{item.dap_an}</span>
                           </button>
                         ) : null;
                       })}
                     {!activeAttempt.answers.some(
-                      (answer) => answer.memory === summaryGroup,
+                      (answer) => answer.muc_do_ghi_nho === summaryGroup,
                     ) && <p>Không có thẻ ở mức này.</p>}
                   </div>
                 )}
                 <ProgressReport
                   progress={activeAttempt.progress}
-                  kind="flashcards"
+                  loai_bai="flashcards"
                   onSelectItem={(idx) => {
                     setIndex(idx);
                     setFlipped(true);
@@ -998,15 +985,15 @@ export function StudyContent({ setId, embedded = false }) {
                   className="study-actions study-memory-actions"
                   aria-label="Đánh giá mức độ ghi nhớ"
                 >
-                  {["again", "hard", "good", "easy"].map((memory, i) => (
+                  {["again", "hard", "good", "easy"].map((muc_do_ghi_nho, i) => (
                     <Button
-                      className={`study-memory-button study-memory-button--${memory}`}
-                      key={memory}
+                      className={`study-memory-button study-memory-button--${muc_do_ghi_nho}`}
+                      key={muc_do_ghi_nho}
                       disabled={
                         confirm.isPending ||
-                        activeAttempt.answers.some((a) => a.itemId === card.id)
+                        activeAttempt.answers.some((a) => a.ma_cau_hoi === card.ma_cau_hoi)
                       }
-                      onClick={() => confirm.mutate({ itemId: card.id, memory })}
+                      onClick={() => confirm.mutate({ ma_cau_hoi: card.ma_cau_hoi, muc_do_ghi_nho })}
                     >
                       <span>
                         {i + 1}. {["Học lại", "Khó", "Nhớ", "Rất nhớ"][i]}
@@ -1042,11 +1029,10 @@ export function StudyContent({ setId, embedded = false }) {
         )
       ) : (
         <>
-          {!attemptId && (
+          {!ma_lan_lam_bai && (
             <>
               <p>
-                Mỗi câu có một đáp án đúng. Điểm tính trên thang 100. Hỗ trợ phím
-                tắt bàn phím để làm nhanh.
+                {quizPresentation.introduction}
               </p>
               <Button
                 variant="primary"
@@ -1061,7 +1047,7 @@ export function StudyContent({ setId, embedded = false }) {
               {start.isError && <p role="alert">{start.error.message}</p>}
             </>
           )}
-          {attemptId &&
+          {ma_lan_lam_bai &&
             (attempt.isPending ? (
               <p role="status">Đang tải lần làm bài…</p>
             ) : attempt.isError ? (
@@ -1078,11 +1064,12 @@ export function StudyContent({ setId, embedded = false }) {
                     <p className="study-result" role="status">
                       Kết quả: {activeAttempt.correctCount}/
                       {activeAttempt.totalQuestions} câu đúng ·{" "}
-                      {activeAttempt.score}/100 điểm
+                      {activeAttempt.diem}/100 điểm
+                      {data.quizAnswerMode !== 'choice' && ` · ${activeAttempt.answers.filter((a) => a.ket_qua_cham?.trang_thai === 'partial').length} câu đúng một phần`}
                     </p>
                     <ProgressReport
                       progress={activeAttempt.progress}
-                      kind="quiz"
+                      loai_bai="quiz"
                       onSelectItem={(idx) => {
                         setIndex(idx);
                         setCitation(null);
@@ -1099,14 +1086,7 @@ export function StudyContent({ setId, embedded = false }) {
                   onSubmit={(event) => {
                     event.preventDefault();
                     if (!submission.current)
-                      submission.current = items.map((item) => ({
-                        itemId: item.id,
-                        choice: Object.hasOwn(answers, item.id)
-                          ? answers[item.id]
-                          : (activeAttempt.answers.find(
-                              (a) => a.itemId === item.id,
-                            )?.choice ?? null),
-                      }));
+                      submission.current = quizSubmission(items, answers, activeAttempt.answers);
                     setSubmissionLocked(true);
                     submit.mutate(submission.current);
                   }}
@@ -1121,13 +1101,12 @@ export function StudyContent({ setId, embedded = false }) {
                         : `${
                             items.filter(
                               (it) =>
-                                answers[it.id] !== undefined &&
-                                answers[it.id] !== null ||
+                                hasQuizAnswer(answers[it.ma_cau_hoi]) ||
                                 activeAttempt.answers.some(
-                                  (a) => a.itemId === it.id && a.choice != null,
+                                  (a) => a.ma_cau_hoi === it.ma_cau_hoi && a.tra_loi_nguoi_dung != null,
                                 ),
                             ).length
-                          }/${items.length} câu đã chọn`}
+                          }/${items.length} câu đã trả lời`}
                     </span>
                     <progress
                       aria-label="Tiến độ câu hỏi"
@@ -1143,27 +1122,26 @@ export function StudyContent({ setId, embedded = false }) {
                     >
                       {items.map((qItem, qIdx) => {
                         const saved = activeAttempt.answers.find(
-                          (a) => a.itemId === qItem.id,
+                          (a) => a.ma_cau_hoi === qItem.ma_cau_hoi,
                         );
                         const isRev = completed || !!saved?.locked;
                         let stateClass = "";
                         if (isRev) {
-                          stateClass = saved?.correct
+                          stateClass = saved?.ket_qua_cham?.trang_thai === 'partial' ? 'is-partial' : saved?.tra_loi_dung
                             ? "is-correct"
-                            : saved?.choice == null
+                            : saved?.tra_loi_nguoi_dung == null
                               ? "is-skipped"
                               : "is-incorrect";
                         } else if (
-                          answers[qItem.id] !== undefined &&
-                          answers[qItem.id] !== null
+                          hasQuizAnswer(answers[qItem.ma_cau_hoi])
                         ) {
                           stateClass = "is-answered";
-                        } else if (answers[qItem.id] === null) {
+                        } else if (answers[qItem.ma_cau_hoi] === null) {
                           stateClass = "is-skipped";
                         }
                         return (
                           <button
-                            key={qItem.id}
+                            key={qItem.ma_cau_hoi}
                             type="button"
                             className={`quiz-palette-btn ${stateClass} ${qIdx === index ? "is-current" : ""}`}
                             aria-label={`Đến câu ${qIdx + 1}`}
@@ -1181,22 +1159,22 @@ export function StudyContent({ setId, embedded = false }) {
                     </div>
                   )}
                   <small className="study-shortcut-hint">
-                    Phím tắt: 1–4 hoặc A–D chọn đáp án · Enter xác nhận/qua câu ·
-                    ←/→ chuyển câu
+                    {typedQuiz ? 'Viết ngắn gọn nhưng đủ ý. Enter xuống dòng trong ô trả lời. Tối đa 4.000 ký tự.' : 'Phím tắt: 1–4 hoặc A–D chọn đáp án · Enter xác nhận/qua câu · ←/→ chuyển câu'}
                   </small>
                   {items.slice(index, index + 1).map((item) => {
                     const i = index;
                     const answer = activeAttempt.answers.find(
-                      (a) => a.itemId === item.id,
+                      (a) => a.ma_cau_hoi === item.ma_cau_hoi,
                     );
                     const revealed = completed || !!answer?.locked;
-                    const skipped = answer?.choice == null;
-                    const result = answer?.correct
-                      ? "correct"
+                    const skipped = answer?.tra_loi_nguoi_dung == null;
+                    const partial = answer?.ket_qua_cham?.trang_thai === 'partial';
+                    const result = partial ? 'partial' : answer?.tra_loi_dung
+                      ? "tra_loi_dung"
                       : skipped
                         ? "skipped"
                         : "incorrect";
-                    const ResultIcon = answer?.correct
+                    const ResultIcon = answer?.tra_loi_dung
                       ? CheckCircle2
                       : skipped
                         ? MinusCircle
@@ -1206,11 +1184,12 @@ export function StudyContent({ setId, embedded = false }) {
                       submit.isPending ||
                       submissionLocked ||
                       confirm.isPending;
-                    const parts = formatQuestionParts(item.prompt);
+                    const typedQuiz = isTextQuizItem(item, data);
+                    const parts = typedQuiz ? { instruction: item.noi_dung_cau_hoi, statement: '' } : formatQuestionParts(item.noi_dung_cau_hoi);
                     return (
                       <fieldset
                         className={`study-question${completed ? ` study-question--${result}` : ""}`}
-                        key={item.id}
+                        key={item.ma_cau_hoi}
                       >
                         <legend className="study-question-header">
                           <span className="study-question-badge">
@@ -1225,10 +1204,24 @@ export function StudyContent({ setId, embedded = false }) {
                             {parts.statement}
                           </div>
                         )}
-                        {item.choices.map((choice, j) => {
+                        {typedQuiz && <label className="quiz-text-answer" htmlFor={`text-answer-${item.ma_cau_hoi}`}>
+                          Câu trả lời của bạn
+                          <textarea
+                            id={`text-answer-${item.ma_cau_hoi}`}
+                            rows={6}
+                            maxLength={4000}
+                            disabled={locked}
+                            aria-describedby={`text-answer-hint-${item.ma_cau_hoi}`}
+                            placeholder="Nhập câu trả lời theo cách hiểu của bạn…"
+                            value={(revealed ? answer?.tra_loi_nguoi_dung : answers[item.ma_cau_hoi]) ?? ''}
+                            onChange={(e) => setAnswers((previous) => ({ ...previous, [item.ma_cau_hoi]: e.target.value }))}
+                          />
+                          <small id={`text-answer-hint-${item.ma_cau_hoi}`}>{((revealed ? answer?.tra_loi_nguoi_dung : answers[item.ma_cau_hoi]) ?? '').length}/4.000 ký tự · Chấm theo ý chính</small>
+                        </label>}
+                        {!typedQuiz && item.phuong_an.map((tra_loi_nguoi_dung, j) => {
                           const selected =
-                            (revealed ? answer?.choice : answers[item.id]) === j;
-                          const correct = revealed && item.correctIndex === j;
+                            (revealed ? answer?.tra_loi_nguoi_dung : answers[item.ma_cau_hoi]) === j;
+                          const correct = revealed && item.chi_so_dap_an === j;
                           const incorrect = revealed && selected && !correct;
                           return (
                             <label
@@ -1237,12 +1230,12 @@ export function StudyContent({ setId, embedded = false }) {
                             >
                               <input
                                 type="radio"
-                                name={`question-${item.id}`}
+                                name={`question-${item.ma_cau_hoi}`}
                                 value={j}
                                 disabled={locked}
                                 checked={selected}
                                 onChange={() =>
-                                  setAnswers((v) => ({ ...v, [item.id]: j }))
+                                  setAnswers((v) => ({ ...v, [item.ma_cau_hoi]: j }))
                                 }
                               />
                               <span
@@ -1251,7 +1244,7 @@ export function StudyContent({ setId, embedded = false }) {
                               >
                                 {String.fromCharCode(65 + j)}
                               </span>
-                              <span className="study-choice-text">{choice}</span>
+                              <span className="study-choice-text">{tra_loi_nguoi_dung}</span>
                               {correct && (
                                 <span className="study-choice-badge">
                                   <CheckCircle2 size={16} aria-hidden="true" />
@@ -1272,7 +1265,7 @@ export function StudyContent({ setId, embedded = false }) {
                             <Button
                               disabled={locked}
                               onClick={() => {
-                                setAnswers((v) => ({ ...v, [item.id]: null }));
+                                setAnswers((v) => ({ ...v, [item.ma_cau_hoi]: null }));
                                 if (index < items.length - 1) {
                                   setIndex((idx) => idx + 1);
                                   setCitation(null);
@@ -1285,16 +1278,16 @@ export function StudyContent({ setId, embedded = false }) {
                               <Button
                                 variant="primary"
                                 disabled={
-                                  locked || answers[item.id] === undefined
+                                  locked || (!hasQuizAnswer(answers[item.ma_cau_hoi]) && answers[item.ma_cau_hoi] !== null)
                                 }
                                 onClick={() =>
                                   confirm.mutate({
-                                    itemId: item.id,
-                                    choice: answers[item.id] ?? null,
+                                    ma_cau_hoi: item.ma_cau_hoi,
+                                    tra_loi_nguoi_dung: answers[item.ma_cau_hoi] ?? null,
                                   })
                                 }
                               >
-                                Kiểm tra đáp án
+                                {confirm.isPending ? typedQuiz ? 'AI đang chấm…' : 'Đang kiểm tra…' : 'Kiểm tra đáp án'}
                               </Button>
                             )}
                           </div>
@@ -1305,19 +1298,20 @@ export function StudyContent({ setId, embedded = false }) {
                           >
                             <p className="study-answer-status">
                               <ResultIcon size={19} aria-hidden="true" />
-                              {answer?.correct
+                              {partial ? 'Đúng một phần' : answer?.tra_loi_dung
                                 ? "Trả lời đúng"
                                 : skipped
                                   ? "Bạn đã bỏ qua câu này"
                                   : "Trả lời chưa đúng"}
                             </p>
+                            {typedQuiz && <TextAnswerFeedback grade={answer?.ket_qua_cham} />}
                             <p className="study-answer-key">
-                              Đáp án đúng:{" "}
-                              <strong>{item.choices[item.correctIndex]}</strong>
+                              {typedQuiz ? 'Đáp án tham khảo:' : 'Đáp án đúng:'}{" "}
+                              <strong className={typedQuiz ? 'quiz-reference-answer' : undefined}>{typedQuiz ? item.dap_an : item.phuong_an[item.chi_so_dap_an]}</strong>
                             </p>
-                            {item.explanation && (
-                              <p className="study-explanation">
-                                {item.explanation}
+                            {item.giai_thich && (
+                              <p className="study-giai_thich">
+                                {item.giai_thich}
                               </p>
                             )}
                             <div className="study-answer-evidence">
@@ -1333,10 +1327,10 @@ export function StudyContent({ setId, embedded = false }) {
                                 </p>
                               )}
                             </div>
-                            {citation && citationItem === item.id && (
+                            {citation && citationItem === item.ma_cau_hoi && (
                               <CitationSource
                                 inline
-                                key={`${citation.documentId}:${citation.chunkId}`}
+                                key={`${citation.ma_tai_lieu}:${citation.ma_doan_tai_lieu}`}
                                 citation={citation}
                                 close={() => setCitation(null)}
                               />
@@ -1364,13 +1358,13 @@ export function StudyContent({ setId, embedded = false }) {
                       <Button
                         variant="primary"
                         disabled={
-                          submit.isPending ||
+                          submit.isPending || confirm.isPending ||
                           (submissionLocked && !completed) ||
                           (!completed &&
-                            answers[items[index]?.id] === undefined &&
+                            answers[items[index]?.ma_cau_hoi] === undefined &&
                             !activeAttempt.answers.some(
                               (a) =>
-                                a.itemId === items[index]?.id && a.locked,
+                                a.ma_cau_hoi === items[index]?.ma_cau_hoi && a.locked,
                             ))
                         }
                         onClick={() => {
@@ -1385,19 +1379,19 @@ export function StudyContent({ setId, embedded = false }) {
                   {!completed && index === items.length - 1 && (
                     <>
                       <p className="hint">
-                        Lựa chọn đang làm dở được tự động giữ tạm trên trình
+                        Câu trả lời đang làm dở được tự động giữ tạm trên trình
                         duyệt cho đến khi bạn nộp bài.
                       </p>
                       <Button
                         type="submit"
                         variant="primary"
                         disabled={
-                          submit.isPending ||
+                          submit.isPending || confirm.isPending ||
                           (!submissionLocked &&
-                            answers[items[index]?.id] === undefined &&
+                            answers[items[index]?.ma_cau_hoi] === undefined &&
                             !activeAttempt.answers.some(
                               (a) =>
-                                a.itemId === items[index]?.id && a.locked,
+                                a.ma_cau_hoi === items[index]?.ma_cau_hoi && a.locked,
                             ))
                         }
                       >
@@ -1459,21 +1453,21 @@ export function StudyContent({ setId, embedded = false }) {
                 ) : (
                   <ul>
                     {history.data.map((row) => (
-                      <li key={row.id}>
+                      <li key={row.ma_lan_lam_bai}>
                         <Button
                           disabled={start.isPending || submit.isPending}
-                          onClick={() => selectAttempt(row.id)}
+                          onClick={() => selectAttempt(row.ma_lan_lam_bai)}
                         >
-                          {data.title} ·{" "}
-                          {row.startedAt
-                            ? new Date(row.startedAt).toLocaleString("vi-VN", {
+                          {data.ten_bai_on_tap} ·{" "}
+                          {row.bat_dau_luc
+                            ? new Date(row.bat_dau_luc).toLocaleString("vi-VN", {
                                 dateStyle: "short",
                                 timeStyle: "short",
                               })
                             : "Lượt làm bài"}{" "}
                           ·{" "}
-                          {row.completedAt
-                            ? `${row.correctCount}/${row.totalQuestions} đúng · ${row.score}/100`
+                          {row.hoan_thanh_luc
+                            ? `${row.correctCount}/${row.totalQuestions} đúng · ${row.diem}/100`
                             : "Đang làm dở"}
                         </Button>
                       </li>
@@ -1485,10 +1479,10 @@ export function StudyContent({ setId, embedded = false }) {
           </details>
         </>
       )}
-      {data.kind === "flashcards" && citation && citationItem === card?.id && (
+      {data.loai_bai === "flashcards" && citation && citationItem === card?.ma_cau_hoi && (
         <CitationSource
           inline
-          key={`${citation.documentId}:${citation.chunkId}`}
+          key={`${citation.ma_tai_lieu}:${citation.ma_doan_tai_lieu}`}
           citation={citation}
           close={() => setCitation(null)}
         />

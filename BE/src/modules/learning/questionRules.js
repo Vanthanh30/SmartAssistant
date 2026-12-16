@@ -32,9 +32,13 @@ export function relation(sentence) {
 // A flashcard must ask for a specific relation and retain the complete source claim.
 export function flashcardFromFact(fact) {
   if (fact.formula && fact.topic)
-    return { prompt: `Nêu biểu thức được dùng trong phần “${fact.topic}”.`, answer: fact.formula };
+    return {
+      noi_dung_cau_hoi: `Nêu biểu thức được dùng trong phần “${fact.topic}”.`,
+      dap_an: fact.formula,
+    };
   const condition = fact.sentence.match(/^Khi (.{12,160}?) thì (.{12,250})[.!]$/u);
-  if (condition) return { prompt: `Điều gì xảy ra khi ${condition[1]}?`, answer: fact.sentence };
+  if (condition)
+    return { noi_dung_cau_hoi: `Điều gì xảy ra khi ${condition[1]}?`, dap_an: fact.sentence };
   const explicit = relation(fact.sentence);
   if (!explicit) return null;
   const subject = explicit.subject.replace(/\s+(?:thường|chủ yếu|đôi khi)$/u, '');
@@ -54,7 +58,7 @@ export function flashcardFromFact(fact) {
     if (!dimension) return null;
     prompt = `${subject} có đặc điểm gì về ${dimension}?`;
   } else prompt = `${subject} có vai trò hoặc công dụng gì?`;
-  return { prompt, answer: fact.sentence };
+  return { noi_dung_cau_hoi: prompt, dap_an: fact.sentence };
 }
 
 export function questionVariants(fact, pool) {
@@ -87,12 +91,12 @@ export function questionVariants(fact, pool) {
     if (details.length === 3)
       variants.push({
         type: current.verb.endsWith('là') ? 'definition' : 'property',
-        prompt: current.verb.endsWith('là')
+        noi_dung_cau_hoi: current.verb.endsWith('là')
           ? `${current.subject} ${current.verb} gì?`
           : current.verb === 'có'
             ? `${current.subject} có đặc điểm nào?`
             : `${current.subject} có vai trò hoặc công dụng gì?`,
-        answer: current.detail,
+        dap_an: current.detail,
         distractors: details,
       });
     if (current.verb === 'là') {
@@ -117,8 +121,8 @@ export function questionVariants(fact, pool) {
       if (subjects.length === 3)
         variants.push({
           type: 'concept',
-          prompt: `Khái niệm nào phù hợp với mô tả: “${current.detail}”?`,
-          answer: current.subject,
+          noi_dung_cau_hoi: `Khái niệm nào phù hợp với mô tả: “${current.detail}”?`,
+          dap_an: current.subject,
           distractors: subjects,
         });
     }
@@ -141,8 +145,8 @@ export function questionVariants(fact, pool) {
     if (alternatives.length === 3)
       variants.push({
         type: 'condition',
-        prompt: `Điều gì xảy ra khi ${condition[1]}?`,
-        answer: condition[2],
+        noi_dung_cau_hoi: `Điều gì xảy ra khi ${condition[1]}?`,
+        dap_an: condition[2],
         distractors: alternatives,
       });
   }

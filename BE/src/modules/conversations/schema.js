@@ -1,9 +1,9 @@
 import { z } from 'zod';
 import { courseIdSchema } from '../courses/schema.js';
-const id = courseIdSchema.shape.courseId;
+const id = courseIdSchema.shape.ma_mon_hoc;
 export const historyQuerySchema = z
   .object({
-    courseId: id.optional(),
+    ma_mon_hoc: id.optional(),
     q: z
       .string()
       .trim()

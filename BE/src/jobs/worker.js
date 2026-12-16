@@ -4,7 +4,10 @@ import { loadConfig } from '../config/env.js';
 import { createPool } from '../config/db.js';
 import { assertDatabaseSchema } from '../config/schema.js';
 import { log } from '../config/logger.js';
-import { recoverInterruptedDocumentProcessing, recoverInterruptedConversationReplies } from '../shared/recovery.js';
+import {
+  recoverInterruptedDocumentProcessing,
+  recoverInterruptedConversationReplies,
+} from '../shared/recovery.js';
 import { documentQueue } from './documentQueue.js';
 let pool,
   stopping = false;
@@ -38,7 +41,11 @@ try {
       } catch (error) {
         log('worker', 'document-queue-failed', { code: error.code || 'DOCUMENT_QUEUE_FAILED' });
       }
-      try { await delay(1000, null, { signal: abort.signal }); } catch { break; }
+      try {
+        await delay(1000, null, { signal: abort.signal });
+      } catch {
+        break;
+      }
     }
   };
   const documentsDone = documentLoop();

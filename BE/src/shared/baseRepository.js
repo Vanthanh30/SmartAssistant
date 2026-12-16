@@ -100,10 +100,10 @@ export function createBaseRepository(tableName, primaryKey = 'id') {
     updateById(db, id, data) {
       const keys = Object.keys(data);
       const setClause = keys.map((k) => `${k} = ?`).join(', ');
-      return db.execute(
-        `UPDATE ${tableName} SET ${setClause} WHERE ${primaryKey} = ?`,
-        [...Object.values(data), id],
-      );
+      return db.execute(`UPDATE ${tableName} SET ${setClause} WHERE ${primaryKey} = ?`, [
+        ...Object.values(data),
+        id,
+      ]);
     },
 
     /**
@@ -117,10 +117,10 @@ export function createBaseRepository(tableName, primaryKey = 'id') {
       const setClause = dataKeys.map((k) => `${k} = ?`).join(', ');
       const filterKeys = Object.keys(filter);
       const whereClause = filterKeys.map((k) => `${k} = ?`).join(' AND ');
-      return db.execute(
-        `UPDATE ${tableName} SET ${setClause} WHERE ${whereClause}`,
-        [...Object.values(data), ...Object.values(filter)],
-      );
+      return db.execute(`UPDATE ${tableName} SET ${setClause} WHERE ${whereClause}`, [
+        ...Object.values(data),
+        ...Object.values(filter),
+      ]);
     },
 
     /**

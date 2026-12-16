@@ -4,23 +4,23 @@ import { interleaveDocuments } from './documentBalance.js';
 export function learningCandidates(source, ranges) {
   const candidates = [];
   for (const range of ranges) {
-    const paragraphs = source.content.slice(range.start, range.end).split(/\n\s*\n/);
+    const paragraphs = source.noi_dung.slice(range.start, range.end).split(/\n\s*\n/);
     let cursor = range.start;
     for (const [index, text] of paragraphs.entries()) {
-      const start = source.content.indexOf(text, cursor);
+      const start = source.noi_dung.indexOf(text, cursor);
       cursor = start + text.length;
       const next = paragraphs[index + 1];
       const end =
         text.length < 70 && next && next.length + text.length < 450
-          ? source.content.indexOf(next, cursor) + next.length
+          ? source.noi_dung.indexOf(next, cursor) + next.length
           : cursor;
       if (start < range.start || end > range.end) continue;
-      const quote = source.content.slice(start, end);
+      const quote = source.noi_dung.slice(start, end);
       if (quote.trim().length < 20 || quote.length > 600) continue;
       candidates.push({
-        id: `${source.chunkId}:${start}`,
-        chunkId: source.chunkId,
-        documentId: source.documentId,
+        id: `${source.ma_doan_tai_lieu}:${start}`,
+        ma_doan_tai_lieu: source.ma_doan_tai_lieu,
+        ma_tai_lieu: source.ma_tai_lieu,
         quote,
       });
     }

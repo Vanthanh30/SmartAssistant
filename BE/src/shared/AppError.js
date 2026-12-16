@@ -9,13 +9,12 @@ export class AppError extends Error {
           ? message
           : undefined;
     const resolvedMessage =
-      typeof message === 'string' && message.length > 0
-        ? message
-        : ERROR_CATALOG[code] || code;
+      typeof message === 'string' && message.length > 0 ? message : ERROR_CATALOG[code] || code;
     super(resolvedMessage);
     this.status = status;
     this.code = code;
     this.details = resolvedDetails;
   }
 }
-export const sendData = (req, res, data, status = 200) => res.status(status).json({ data, requestId: req.requestId });
+export const sendData = (req, res, data, status = 200) =>
+  res.status(status).json({ data, requestId: req.requestId });

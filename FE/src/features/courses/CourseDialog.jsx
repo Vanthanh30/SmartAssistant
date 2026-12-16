@@ -28,10 +28,10 @@ function CourseEditor({ course, close, onSaved }) {
   const { data: auth } = useAuth();
   const client = useQueryClient();
   const lock = useRef(false);
-  const { register, handleSubmit, setError, formState: { errors } } = useForm({ resolver: zodResolver(courseSchema), defaultValues: { name: course?.name ?? '', description: course?.description ?? '' } });
+  const { register, handleSubmit, setError, formState: { errors } } = useForm({ resolver: zodResolver(courseSchema), defaultValues: { ten_mon_hoc: course?.ten_mon_hoc ?? '', mo_ta: course?.mo_ta ?? '' } });
   const mutation = useMutation({
-    mutationFn: input => course ? updateCourse(course.id, input, auth.csrfToken) : createCourse(input, auth.csrfToken),
-    onSuccess: async data => { client.setQueryData(['courses', 'detail', auth.user.id, data.id], data); await client.invalidateQueries({ queryKey: ['courses', 'list'] }); onSaved?.(data); close(); },
+    mutationFn: input => course ? updateCourse(course.ma_mon_hoc, input, auth.csrfToken) : createCourse(input, auth.csrfToken),
+    onSuccess: async data => { client.setQueryData(['courses', 'detail', auth.user.ma_nguoi_dung, data.ma_mon_hoc], data); await client.invalidateQueries({ queryKey: ['courses', 'list'] }); onSaved?.(data); close(); },
     onError: error => { for (const [name, message] of Object.entries(error.fields ?? {})) setError(name, { message }); }
   });
   const submit = async input => {
@@ -40,8 +40,8 @@ function CourseEditor({ course, close, onSaved }) {
   };
   return <Modal open title={course ? 'Sửa môn học' : 'Tạo môn học'} description="Môn học chỉ thuộc tài khoản của bạn." onOpenChange={value => { if (!value && !mutation.isPending) close(); }}>
     <form onSubmit={event => { void handleSubmit(submit)(event); }} noValidate>
-      <FormField label="Tên môn học" id="course-name" error={errors.name?.message}><input id="course-name" {...register('name')} aria-invalid={!!errors.name} aria-describedby={errors.name ? 'course-name-error' : undefined} /></FormField>
-      <FormField label="Mô tả" id="course-description" error={errors.description?.message}><textarea id="course-description" {...register('description')} rows={4} aria-invalid={!!errors.description} /></FormField>
+      <FormField label="Tên môn học" id="course-name" error={errors.ten_mon_hoc?.message}><input id="course-name" {...register("ten_mon_hoc")} aria-invalid={!!errors.ten_mon_hoc} aria-describedby={errors.ten_mon_hoc ? 'course-name-error' : undefined} /></FormField>
+      <FormField label="Mô tả" id="course-description" error={errors.mo_ta?.message}><textarea id="course-description" {...register("mo_ta")} rows={4} aria-invalid={!!errors.mo_ta} /></FormField>
       {mutation.isError && <p role="alert" className="field-error">{mutation.error.message}</p>}
       <div className="actions"><button type="button" onClick={close} disabled={mutation.isPending}>Hủy</button><button className="primary" type="submit" disabled={mutation.isPending}>{mutation.isPending ? 'Đang lưu…' : 'Lưu môn học'}</button></div>
     </form></Modal>;

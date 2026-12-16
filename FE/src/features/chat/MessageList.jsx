@@ -1,3 +1,4 @@
+import { messageText, messageTime } from './messageFields.js';
 import { Button } from "../../components/ui/Button.jsx";
 import {
   Sparkles,
@@ -12,13 +13,16 @@ import { answerDisplayText } from './answerFormat.js';
 import { chatErrorMessage } from "./errorMessage.js";
 import { useLayoutEffect, useRef, useState } from "react";
 import { scrollToLatestMessage } from "./scrollTranscript.js";
+import { answerActions } from "./answerActions.js";
 
 function AssistantAnswer({ message, onCitation }) {
-  if (message.status === "failed")
-    return <p className="chat-text">{chatErrorMessage(message.content)}</p>;
+  if (message.trang_thai === "processing")
+    return <p className="chat-text" role="status">{message.progress?.label || messageText(message) || "Đang xử lý câu hỏi…"}</p>;
+  if (message.trang_thai === "failed")
+    return <p className="chat-text">{chatErrorMessage(messageText(message))}</p>;
   return (
     <AnswerContent
-      content={message.content}
+      content={messageText(message)}
       blocks={message.blocks}
       citations={message.citations}
       onCitation={onCitation}
@@ -33,6 +37,8 @@ export function MessageList({
   onCheckRequest,
   onFollowUp,
   onPracticeFromAnswer,
+  onGeneralAnswer,
+  onChooseDocuments,
   pending = false,
   pendingQuestion = null,
   pendingRequestId = null,
@@ -47,10 +53,12 @@ export function MessageList({
         pendingRequestId &&
         message.role === "assistant" &&
         message.requestId === pendingRequestId &&
-        message.status === "processing"
+        message.trang_thai === "processing"
       ),
   );
   if (pending && pendingQuestion && pendingRequestId) {
+    const processing = messages.find(message => message.role === "assistant" &&
+      message.requestId === pendingRequestId && message.trang_thai === "processing");
     if (
       !messages.some(
         (message) =>
@@ -58,11 +66,11 @@ export function MessageList({
       )
     ) {
       visibleMessages.push({
-        id: `${pendingRequestId}:pending-user`,
+        ma_luot_hoi_dap: `${pendingRequestId}:pending-user`,
         role: "user",
-        content: pendingQuestion,
+        cau_hoi: pendingQuestion,
         citations: [],
-        status: "sent",
+        trang_thai: "sent",
       });
     }
     if (
@@ -70,21 +78,22 @@ export function MessageList({
         (message) =>
           message.role === "assistant" &&
           message.requestId === pendingRequestId &&
-          message.status !== "processing",
+          message.trang_thai !== "processing",
       )
     ) {
       visibleMessages.push({
-        id: `${pendingRequestId}:pending-answer`,
+        ma_luot_hoi_dap: `${pendingRequestId}:pending-answer`,
         role: "assistant",
-        content: "Đang tìm câu trả lời…",
+        noi_dung_tra_loi: processing?.progress?.label || "Đang tìm câu trả lời…",
+        progress: processing?.progress,
         citations: [],
-        status: "processing",
+        trang_thai: "processing",
       });
     }
   }
   const latest = visibleMessages.at(-1);
   const latestKey = latest
-    ? `${latest.id}:${latest.status}:${latest.content}`
+    ? `${latest.ma_luot_hoi_dap}:${latest.trang_thai}:${messageText(latest)}`
     : "";
 
   useLayoutEffect(() => {
@@ -98,12 +107,12 @@ export function MessageList({
   }, [latestKey]);
 
   const copyMessage = async (msg) => {
-    if (!msg?.content) return;
+    if (!messageText(msg)) return;
     try {
-      await navigator.clipboard.writeText(answerDisplayText(msg.content));
-      setCopiedId(msg.id);
+      await navigator.clipboard.writeText(answerDisplayText(messageText(msg)));
+      setCopiedId(msg.ma_luot_hoi_dap);
       setTimeout(() => {
-        setCopiedId((prev) => (prev === msg.id ? null : prev));
+        setCopiedId((prev) => (prev === msg.ma_luot_hoi_dap ? null : prev));
       }, 1800);
     } catch {
       /* clipboard permission denied */
@@ -123,16 +132,17 @@ export function MessageList({
         const isLatestAssistant =
           message.role === "assistant" &&
           idx === visibleMessages.length - 1 &&
-          message.status !== "processing" &&
-          message.status !== "failed";
+          message.trang_thai !== "processing" &&
+          message.trang_thai !== "failed";
         const canCopy =
           message.role === "assistant" &&
-          message.status !== "processing" &&
-          message.status !== "failed" &&
-          Boolean(message.content);
+          message.trang_thai !== "processing" &&
+          message.trang_thai !== "failed" &&
+          Boolean(messageText(message));
+        const actions = answerActions(message);
 
         return (
-          <article key={message.id} className={`chat-message ${message.role}`}>
+          <article key={`${message.ma_luot_hoi_dap}:${message.role}`} className={`chat-message ${message.role}`}>
             <div className="message-author">
               {message.role === "user" ? (
                 <UserRound size={17} aria-hidden="true" />
@@ -140,23 +150,32 @@ export function MessageList({
                 <Sparkles size={17} aria-hidden="true" />
               )}
               <strong>{message.role === "user" ? "Bạn" : "Trợ lý"}</strong>
-              {message.createdAt && (
-                <time className="message-time" dateTime={message.createdAt}>
-                  {new Date(message.createdAt).toLocaleString("vi-VN")}
+              {messageTime(message) && (
+                <time className="message-time" dateTime={messageTime(message)}>
+                  {new Date(messageTime(message)).toLocaleString("vi-VN")}
                 </time>
               )}
             </div>
+            {message.role === "assistant" && actions.scope === "general" && (
+              <p className="hint">Kiến thức bổ sung ngoài tài liệu · Không dựa trên PDF</p>
+            )}
+            {message.role === "assistant" && message.knowledgeScope === "translation" && (
+              <p className="hint">Bản dịch AI · Dựa trên câu gốc trong yêu cầu hoặc hội thoại</p>
+            )}
+            {message.role === "assistant" && message.examples?.generated && message.knowledgeScope === "documents" && (
+              <p className="hint">Ví dụ do AI tạo · Nguồn trích dẫn chứng minh quy tắc áp dụng</p>
+            )}
             {message.role === "assistant" ? (
               <AssistantAnswer
-                key={`${message.id}:${message.content}`}
+                key={`${message.ma_luot_hoi_dap}:${messageText(message)}`}
                 message={message}
                 onCitation={onCitation}
               />
             ) : (
-              <p className="chat-text">{message.content}</p>
+              <p className="chat-text">{messageText(message)}</p>
             )}
             {message.role === "user" &&
-              message.status === "processing" &&
+              message.trang_thai === "processing" &&
               !pending && (
                 <p role="status">
                   Yêu cầu chưa có kết quả xác nhận.{" "}
@@ -172,26 +191,26 @@ export function MessageList({
               )}
             {message.citations.length > 0 && (
               <div className="answer-sources">
-                <span className="hint">Nguồn tài liệu</span>
+                <span className="hint">{message.translation ? "Nguồn câu gốc" : message.examples?.generated ? "Nguồn quy tắc" : "Nguồn tài liệu"}</span>
                 <div className="actions">
                   {message.citations.map((source, index) => {
                     const isActiveSource =
                       activeCitation &&
-                      String(activeCitation.documentId) ===
-                        String(source.documentId) &&
-                      String(activeCitation.chunkId) ===
-                        String(source.chunkId) &&
-                      activeCitation.pageFrom === source.pageFrom;
+                      String(activeCitation.ma_tai_lieu) ===
+                        String(source.ma_tai_lieu) &&
+                      String(activeCitation.ma_doan_tai_lieu) ===
+                        String(source.ma_doan_tai_lieu) &&
+                      activeCitation.trang_bat_dau === source.trang_bat_dau;
                     return (
                       <Button
                         className={`citation-chip ${isActiveSource ? "is-active" : ""}`}
-                        key={`${message.id}:${index}`}
+                        key={`${message.ma_luot_hoi_dap}:${index}`}
                         onClick={() => onCitation(source)}
                       >
                         <Quote size={14} aria-hidden="true" />
-                        {index + 1}. {source.fileName} · tr. {source.pageFrom}
-                        {source.pageTo !== source.pageFrom
-                          ? `–${source.pageTo}`
+                        {index + 1}. {source.ten_tai_lieu} · tr. {source.trang_bat_dau}
+                        {source.trang_ket_thuc !== source.trang_bat_dau
+                          ? `–${source.trang_ket_thuc}`
                           : ""}
                         {source.sourceDeleted
                           ? " · nguồn không còn khả dụng"
@@ -209,7 +228,7 @@ export function MessageList({
                   className="message-mini-btn"
                   onClick={() => void copyMessage(message)}
                 >
-                  {copiedId === message.id ? (
+                  {copiedId === message.ma_luot_hoi_dap ? (
                     <>
                       <Check size={13} /> Đã sao chép
                     </>
@@ -219,24 +238,35 @@ export function MessageList({
                     </>
                   )}
                 </button>
-                {isLatestAssistant && !pending && onFollowUp && (
+                {isLatestAssistant && !pending && actions.canExplain && onGeneralAnswer && (
+                  <button type="button" className="message-mini-btn"
+                    onClick={() => onGeneralAnswer(message, "explain")}>
+                    <Sparkles size={13} /> Giải thích bằng kiến thức chung
+                  </button>
+                )}
+                {isLatestAssistant && !pending && actions.canExplain && onChooseDocuments && (
+                  <button type="button" className="message-mini-btn" onClick={onChooseDocuments}>
+                    <Quote size={13} /> Chọn thêm tài liệu
+                  </button>
+                )}
+                {isLatestAssistant && !pending && actions.canExample && onFollowUp && (
                   <button
                     type="button"
                     className="message-mini-btn"
                     onClick={() =>
-                      onFollowUp(
-                        "Cho ví dụ minh họa cụ thể và dễ hiểu hơn về nội dung vừa giải thích",
+                      actions.scope === "general" ? onGeneralAnswer?.(message, "example") : onFollowUp(
+                        "Cho ví dụ minh họa cụ thể và dễ hiểu hơn về nội dung vừa giải thích", message,
                       )
                     }
                   >
                     <Sparkles size={13} /> Cho ví dụ dễ hiểu
                   </button>
                 )}
-                {isLatestAssistant && !pending && onPracticeFromAnswer && (
+                {isLatestAssistant && !pending && actions.canQuiz && onPracticeFromAnswer && (
                   <button
                     type="button"
                     className="message-mini-btn"
-                    onClick={onPracticeFromAnswer}
+                    onClick={() => onPracticeFromAnswer(message)}
                   >
                     <Layers size={13} /> Tạo Quiz phần này
                   </button>

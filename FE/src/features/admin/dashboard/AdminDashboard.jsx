@@ -37,7 +37,7 @@ export function AdminDashboard(){
     </>}</form>
     <Button disabled={query.isFetching} onClick={()=>query.refetch({cancelRefetch:false})}>
     <RefreshCw size={16} aria-hidden="true"/>{query.isFetching?'Đang cập nhật…':'Làm mới'}</Button>
-    </div>{error&&<p role="alert">{error}</p>}{data&&<p className="hint">Cập nhật: {time(data.updatedAt)} · Hoạt động: {data.range.start} – {data.range.end}</p>}
+    </div>{error&&<p role="alert">{error}</p>}{data&&<p className="hint">Cập nhật: {time(data.ngay_cap_nhat)} · Hoạt động: {data.range.start} – {data.range.end}</p>}
  {query.isPending?<StatusPanel title="Đang tải thống kê…"/>:query.isError?<StatusPanel title="Không thể tải dashboard" retry={()=>query.refetch({cancelRefetch:false})}>
     <p>{query.error.message}</p>
     </StatusPanel>:<>

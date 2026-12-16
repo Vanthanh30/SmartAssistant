@@ -43,7 +43,7 @@ export function learningOutlines(
   const build = outlineBuilder(generate, policy);
   const cache = new Map(),
     pending = new Map();
-  async function load(owner, course, ids) {
+  async function load(ma_nguoi_dung, ma_mon_hoc, ids) {
     if (!ids.length || new Set(ids).size !== ids.length || ids.length > policy.maxDocuments)
       throw new AppError(
         422,
@@ -51,14 +51,14 @@ export function learningOutlines(
         `Chọn từ 1 đến ${policy.maxDocuments} tài liệu khác nhau.`,
       );
     const repo = repository(pool);
-    const courseRow = await repo.course(owner, course);
+    const courseRow = await repo.course(ma_nguoi_dung, ma_mon_hoc);
     const sources = [],
       documents = [];
     let characters = 0;
     for (const id of [...ids].sort()) {
-      const doc = await repo.document(owner, id, true);
-      if (String(doc.ma_mon_hoc) !== String(course)) throw missing();
-      const chunks = await repo.chunks(owner, id, 1, doc.so_trang);
+      const doc = await repo.document(ma_nguoi_dung, id, true);
+      if (String(doc.ma_mon_hoc) !== String(ma_mon_hoc)) throw missing();
+      const chunks = await repo.chunks(ma_nguoi_dung, id, 1, doc.so_trang);
       characters += chunks.reduce((sum, chunk) => sum + chunk.noi_dung.length, 0);
       if (characters > policy.maxSourceCharacters)
         throw new AppError(
@@ -67,9 +67,9 @@ export function learningOutlines(
           'Nội dung đã chọn vượt ngân sách xử lý. Hãy chọn phạm vi nhỏ hơn hoặc tăng cấu hình xử lý.',
         );
       documents.push({
-        id: String(doc.ma_tai_lieu),
-        fileName: doc.ten_tai_lieu,
-        pageCount: doc.so_trang,
+        ma_tai_lieu: String(doc.ma_tai_lieu),
+        ten_tai_lieu: doc.ten_tai_lieu,
+        so_trang: doc.so_trang,
         sha256: doc.ma_bam_tap_tin,
         structure: extractDocumentStructure(
           json(doc.cau_hinh_xu_ly)?.extraction?.pages,
@@ -90,15 +90,15 @@ export function learningOutlines(
         config.LLM_MODEL,
         policy.batchCharacters,
         policy.batchItems,
-        String(owner),
-        String(course),
+        String(ma_nguoi_dung),
+        String(ma_mon_hoc),
         documents,
-        sources.map((s) => [s.chunkId, s.content, s.sourceStart, s.pageMap]),
+        sources.map((s) => [s.ma_doan_tai_lieu, s.noi_dung, s.sourceStart, s.pageMap]),
       ]),
     };
   }
-  async function read(owner, course, ids) {
-    const snapshot = await load(owner, course, ids),
+  async function read(ma_nguoi_dung, ma_mon_hoc, ids) {
+    const snapshot = await load(ma_nguoi_dung, ma_mon_hoc, ids),
       key = snapshot.fingerprint;
     if (cache.has(key)) return structuredClone(cache.get(key));
     if (pending.has(key)) return structuredClone(await pending.get(key));
@@ -112,19 +112,19 @@ export function learningOutlines(
         snapshot.documents.length === 1 && native
           ? assembleOutline(native.value, native.groups)
           : await build(groups, {
-              scope: [String(owner), String(course)],
+              scope: [String(ma_nguoi_dung), String(ma_mon_hoc)],
               title: snapshot.courseTitle,
             });
-      const current = await load(owner, course, ids);
+      const current = await load(ma_nguoi_dung, ma_mon_hoc, ids);
       if (current.fingerprint !== key)
         throw new AppError(409, 'SOURCE_CHANGED', 'Tài liệu đã thay đổi. Hãy tải lại phạm vi học.');
       const value = {
         ...outline,
         fingerprint: key,
         documents: snapshot.documents.map((doc) => ({
-          id: doc.id,
-          fileName: doc.fileName,
-          pageCount: doc.pageCount,
+          ma_tai_lieu: doc.ma_tai_lieu,
+          ten_tai_lieu: doc.ten_tai_lieu,
+          so_trang: doc.so_trang,
         })),
       };
       if (cache.size >= 32) cache.delete(cache.keys().next().value);
@@ -140,9 +140,9 @@ export function learningOutlines(
   }
   return {
     read,
-    async resolve(owner, course, input) {
+    async resolve(ma_nguoi_dung, ma_mon_hoc, input) {
       if (!input.unitIds?.length) return null;
-      const outline = await read(owner, course, input.documentIds);
+      const outline = await read(ma_nguoi_dung, ma_mon_hoc, input.danh_sach_ma_tai_lieu);
       if (outline.fingerprint !== input.outlineFingerprint)
         throw new AppError(
           409,

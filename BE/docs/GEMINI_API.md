@@ -20,12 +20,11 @@ Không thay đổi schema MySQL, embedding/FAISS hoặc dữ liệu PDF/chunk. N
 Kiểm tra:
 
 ```powershell
-npm run test:llm
-npm run test:retrieval
 npm run lint
+npm run format:check
 ```
 
-Đã kiểm tra API thật với key sẵn có: metadata model (input1.048.576/output65.536), token count, JSON structured output, hỏi đáp trên nguồn tổng hợp với kiểm chứng `đạt`, Flashcard1 câu có evidence. Không lưu kết quả kiểm tra vào database và không gửi PDF riêng tư trong smoke test. Test mock bổ sung kiểm tra Quiz/Flashcard, schema nullable, lỗi key/model/quota, output bị cắt, citation sai và retry giới hạn. Đây là kiểm tra kết nối/tương thích, không phải đánh giá độ chính xác tổng thể.
+Các kết quả kiểm tra dưới đây thuộc phiên bản tại thời điểm lập tài liệu; các file test và smoke đã được xóa theo yêu cầu. Đã kiểm tra API thật với key sẵn có: metadata model (input1.048.576/output65.536), token count, JSON structured output, hỏi đáp trên nguồn tổng hợp với kiểm chứng `đạt`, Flashcard1 câu có evidence. Không lưu kết quả kiểm tra vào database và không gửi PDF riêng tư trong smoke test. Test mock bổ sung kiểm tra Quiz/Flashcard, schema nullable, lỗi key/model/quota, output bị cắt, citation sai và retry giới hạn. Đây là kiểm tra kết nối/tương thích, không phải đánh giá độ chính xác tổng thể.
 
 Sau khi dừng backend đang chạy bằng Ctrl+C, dùng `npm run dev` để nạp cấu hình/adapter mới. Google Calendar OAuth tiếp tục dùng các biến `GOOGLE_CLIENT_*` hiện có; không dùng Gemini key cho OAuth.
 
