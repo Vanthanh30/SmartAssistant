@@ -26,13 +26,13 @@ export function BulkGoogleSync({ sessions, auth, onChanged }) {
   );
   const candidates = syncCandidates(available);
   const connection = useQuery({
-    queryKey: ["study-calendar", auth.user.id, "google"],
+    queryKey: ["study-calendar", auth.user.ma_nguoi_dung, "google"],
     queryFn: ({ signal }) => api("/ket-noi/google", { signal }),
     enabled: open,
     retry: false,
   });
   const connected =
-    connection.data?.status === "connected" && connection.data?.configured;
+    connection.data?.trang_thai === "connected" && connection.data?.configured;
   async function run(retry = false) {
     if (lock.current) return;
     lock.current = true;
@@ -40,9 +40,9 @@ export function BulkGoogleSync({ sessions, auth, onChanged }) {
     setRunning(true);
     const chosen = available.filter(
       (s) =>
-        selected.includes(s.id) &&
-        results[s.id]?.status !== "success" &&
-        (!retry || results[s.id]?.status === "error"),
+        selected.includes(s.ma_buoi_hoc) &&
+        results[s.ma_buoi_hoc]?.trang_thai !== "success" &&
+        (!retry || results[s.ma_buoi_hoc]?.trang_thai === "error"),
     );
     try {
       await syncSelectedSessions(
@@ -50,10 +50,10 @@ export function BulkGoogleSync({ sessions, auth, onChanged }) {
         async (path, body) => {
           if (retry) {
             const latest = await api(path.replace("/thu-dong-bo", ""));
-            if (latest.status === "cancelled")
+            if (latest.trang_thai === "cancelled")
               throw Error("Buổi học đã hủy, không đồng bộ.");
             setAvailable((rows) =>
-              rows.map((s) => (s.id === latest.id ? latest : s)),
+              rows.map((s) => (s.ma_buoi_hoc === latest.ma_buoi_hoc ? latest : s)),
             );
             if (latest.syncStatus === "synced")
               return { ...latest, googleConfirmed: true };
@@ -63,9 +63,9 @@ export function BulkGoogleSync({ sessions, auth, onChanged }) {
         },
         (id, result) => {
           setResults((old) => ({ ...old, [id]: result }));
-          if (result.status === "success")
+          if (result.trang_thai === "success")
             setAvailable((rows) =>
-              rows.map((s) => (s.id === id ? result.session : s)),
+              rows.map((s) => (s.ma_buoi_hoc === id ? result.session : s)),
             );
         },
         () => stop.current,
@@ -77,16 +77,16 @@ export function BulkGoogleSync({ sessions, auth, onChanged }) {
     }
   }
   const succeeded = Object.values(results).filter(
-      (r) => r.status === "success",
+      (r) => r.trang_thai === "success",
     ).length,
-    failed = Object.values(results).filter((r) => r.status === "error").length;
+    failed = Object.values(results).filter((r) => r.trang_thai === "error").length;
   return (
     <>
       <Button
         onClick={() => {
           setAvailable(sessions);
           setScope("visible");
-          setSelected(syncCandidates(sessions).map((s) => s.id));
+          setSelected(syncCandidates(sessions).map((s) => s.ma_buoi_hoc));
           setResults({});
           setError("");
           setOpen(true);
@@ -140,7 +140,7 @@ export function BulkGoogleSync({ sessions, auth, onChanged }) {
                     ? (await api("/lich-hoc/can-dong-bo")).sessions
                     : sessions;
                 setAvailable(rows);
-                setSelected(syncCandidates(rows).map((s) => s.id));
+                setSelected(syncCandidates(rows).map((s) => s.ma_buoi_hoc));
               } catch (e) {
                 setAvailable([]);
                 setError(e.message);
@@ -162,11 +162,11 @@ export function BulkGoogleSync({ sessions, auth, onChanged }) {
               type="checkbox"
               checked={
                 candidates.length > 0 &&
-                candidates.every((s) => selected.includes(s.id))
+                candidates.every((s) => selected.includes(s.ma_buoi_hoc))
               }
               onChange={(e) => {
                 setSelected(
-                  e.target.checked ? candidates.map((s) => s.id) : [],
+                  e.target.checked ? candidates.map((s) => s.ma_buoi_hoc) : [],
                 );
                 setResults({});
               }}
@@ -180,40 +180,40 @@ export function BulkGoogleSync({ sessions, auth, onChanged }) {
             {available
               .filter(
                 (s) =>
-                  selected.includes(s.id) ||
-                  candidates.some((c) => c.id === s.id),
+                  selected.includes(s.ma_buoi_hoc) ||
+                  candidates.some((c) => c.ma_buoi_hoc === s.ma_buoi_hoc),
               )
               .map((s) => (
-                <article key={s.id}>
+                <article key={s.ma_buoi_hoc}>
                   <label className="calendar-check">
                     <input
                       type="checkbox"
-                      checked={selected.includes(s.id)}
-                      disabled={results[s.id]?.status === "success"}
+                      checked={selected.includes(s.ma_buoi_hoc)}
+                      disabled={results[s.ma_buoi_hoc]?.trang_thai === "success"}
                       onChange={(e) =>
                         setSelected((ids) =>
                           e.target.checked
-                            ? [...ids, s.id]
-                            : ids.filter((id) => id !== s.id),
+                            ? [...ids, s.ma_buoi_hoc]
+                            : ids.filter((id) => id !== s.ma_buoi_hoc),
                         )
                       }
                     />
                     <span>
-                      <strong>{s.title}</strong>
-                      <small>{when(s.start)}</small>
+                      <strong>{s.tieu_de}</strong>
+                      <small>{when(s.bat_dau_luc)}</small>
                     </span>
                   </label>
-                  {results[s.id] && (
+                  {results[s.ma_buoi_hoc] && (
                     <p
                       className={
-                        results[s.id].status === "error"
+                        results[s.ma_buoi_hoc].trang_thai === "error"
                           ? "field-error"
                           : "hint"
                       }
                     >
-                      {results[s.id].status === "success"
+                      {results[s.ma_buoi_hoc].trang_thai === "success"
                         ? "Đã đồng bộ"
-                        : results[s.id].message}
+                        : results[s.ma_buoi_hoc].message}
                     </p>
                   )}
                 </article>

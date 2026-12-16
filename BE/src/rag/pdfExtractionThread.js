@@ -54,7 +54,7 @@ try {
       extractorVersion: '6.4.299',
       layoutVersion: 3,
       layout,
-      pageCount: pdf.numPages,
+      so_trang: pdf.numPages,
       pages,
     },
   });

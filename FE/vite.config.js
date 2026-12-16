@@ -15,4 +15,4 @@ function canonicalLocalOrigin() {
   return { name: 'canonical-local-origin', configureServer(server) { server.middlewares.use(middleware); }, configurePreviewServer(server) { server.middlewares.use(middleware); } };
 }
 export default defineConfig({ plugins: [react(), canonicalLocalOrigin()], cacheDir: process.env.VITE_CACHE_DIR ?? 'node_modules/.vite', server: { port: 5173, strictPort: true,
-  fs: { strict: true, allow: [fileURLToPath(new URL('./', import.meta.url)), fileURLToPath(new URL('../docs/design-tokens.css', import.meta.url))] } } });
+  fs: { strict: true, allow: [fileURLToPath(new URL('./', import.meta.url))] } } });

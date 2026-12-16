@@ -4,14 +4,14 @@ import { resolve } from 'node:path';
 export async function audit(config, actor, action, id) {
   const dir = resolve(
     import.meta.dirname,
-    '../../../storage/erd16',
+    '../../../storage/app-data',
     config.ARTIFACT_NAMESPACE || config.DB_NAME,
   );
   await mkdir(dir, { recursive: true });
   await appendFile(
     resolve(dir, 'admin-audit.jsonl'),
     JSON.stringify({
-      actorId: actor.user.id,
+      actorId: actor.user.ma_nguoi_dung,
       action,
       entityId: id,
       at: new Date().toISOString(),
@@ -22,7 +22,7 @@ export async function audit(config, actor, action, id) {
 export async function recentAudit(config) {
   const file = resolve(
     import.meta.dirname,
-    '../../../storage/erd16',
+    '../../../storage/app-data',
     config.ARTIFACT_NAMESPACE || config.DB_NAME,
     'admin-audit.jsonl',
   );
@@ -48,7 +48,7 @@ export async function recentAudit(config) {
             }[row.action] || row.action,
           entityType: row.action.startsWith('user.') ? 'user' : 'document',
           entityId: row.entityId,
-          createdAt: row.at,
+          ngay_tao: row.at,
         },
       ];
     } catch {

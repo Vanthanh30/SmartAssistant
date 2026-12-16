@@ -7,6 +7,7 @@ import interactionPlugin from "@fullcalendar/interaction";
 import { DateTime } from "luxon";
 import vi from "@fullcalendar/core/locales/vi";
 import { sessionAppearance } from "./sessionAppearance.js";
+
 export function CalendarView({
   date,
   view,
@@ -14,24 +15,29 @@ export function CalendarView({
   drafts = [],
   onSelect,
   onCreate,
+  onMoveSession,
+  now,
 }) {
   const first = sessions
-    .filter((s) => s.status !== "cancelled")
+    .filter((s) => s.trang_thai !== "cancelled")
     .slice()
-    .sort((a, b) => new Date(a.start) - new Date(b.start))[0];
+    .sort((a, b) => new Date(a.bat_dau_luc) - new Date(b.bat_dau_luc))[0];
   const scrollTime = first
-    ? DateTime.fromISO(first.start, { zone: "Asia/Ho_Chi_Minh" })
+    ? DateTime.fromISO(first.bat_dau_luc, { zone: "Asia/Ho_Chi_Minh" })
         .minus({ hours: 1 })
         .toFormat("HH:mm:ss")
     : "07:00:00";
   const events = [
     ...sessions.map((s) => {
-      const appearance = sessionAppearance(s);
+      const appearance = sessionAppearance(s, now);
+      const canDrag = !!onMoveSession && s.trang_thai === "planned";
       return {
-        id: s.id,
-        title: `${appearance.state === "planned" ? "" : appearance.label + " · "}${s.title}`,
-        start: s.start,
-        end: s.end,
+        id: s.ma_buoi_hoc,
+        title: `${appearance.state === "planned" ? "" : appearance.label + " · "}${s.tieu_de}`,
+        start: s.bat_dau_luc,
+        end: s.ket_thuc_luc,
+        startEditable: canDrag,
+        durationEditable: canDrag,
         backgroundColor: appearance.color,
         borderColor: appearance.color,
         textColor: "#ffffff",
@@ -41,13 +47,33 @@ export function CalendarView({
     }),
     ...drafts.map((s) => ({
       id: s.requestId,
-      title: `Nháp · ${s.title}`,
-      start: s.start,
-      end: s.end,
+      title: `Nháp · ${s.tieu_de}`,
+      start: s.bat_dau_luc,
+      end: s.ket_thuc_luc,
+      startEditable: false,
+      durationEditable: false,
       classNames: ["calendar-event-draft"],
       extendedProps: { draft: true, session: s },
     })),
   ];
+
+  const handleEventMoveOrResize = async (info) => {
+    const session = info.event.extendedProps.session;
+    if (!onMoveSession || !session || session.trang_thai !== "planned") {
+      info.revert();
+      return;
+    }
+    const nextStart = info.event.start?.toISOString();
+    const nextEnd = info.event.end?.toISOString();
+    if (!nextStart || !nextEnd || new Date(nextStart) <= new Date()) {
+      info.revert();
+      void onMoveSession(session, nextStart, nextEnd, "PAST_SESSION");
+      return;
+    }
+    const ok = await onMoveSession(session, nextStart, nextEnd, null);
+    if (!ok) info.revert();
+  };
+
   return (
     <div
       className={`study-calendar-grid calendar-view-${view}${onCreate ? " calendar-can-create" : ""}`}
@@ -71,6 +97,7 @@ export function CalendarView({
         scrollTime={scrollTime}
         allDaySlot={false}
         nowIndicator
+        editable={!!onMoveSession}
         dayMaxEvents={3}
         events={events}
         eventInteractive
@@ -82,10 +109,12 @@ export function CalendarView({
           });
           const start = info.allDay ? date.set({ hour: 9, minute: 0 }) : date;
           onCreate({
-            start: start.toUTC().toISO(),
-            end: start.plus({ minutes: 60 }).toUTC().toISO(),
+            bat_dau_luc: start.toUTC().toISO(),
+            ket_thuc_luc: start.plus({ minutes: 60 }).toUTC().toISO(),
           });
         }}
+        eventDrop={handleEventMoveOrResize}
+        eventResize={handleEventMoveOrResize}
         eventClick={(info) => {
           info.jsEvent.preventDefault();
           onSelect?.(

@@ -3,9 +3,9 @@ import { createHash } from 'node:crypto';
 import { cloudBuffer, cloudPublicId, uploadCloudBuffer } from '../../integrations/cloudinary.js';
 import { AppError } from '../../shared/AppError.js';
 import { documentService } from './service.js';
-import { artifactStore } from '../shared/artifacts.js';
-import { studyAssistantRepository } from '../shared/repository.js';
-export async function persistFormulaImages(pool, config, owner, blocks) {
+import { artifactStore } from '../../shared/artifacts.js';
+import { studyAssistantRepository } from '../../shared/repository.js';
+export async function persistFormulaImages(pool, config, ma_nguoi_dung, blocks) {
   const documents = documentService(pool, config),
     cache = new Map(),
     files = artifactStore(config);
@@ -23,8 +23,8 @@ export async function persistFormulaImages(pool, config, owner, blocks) {
         'FORMULA_SOURCE_MISSING',
         'Không định vị được công thức trong nguồn.',
       );
-    const id = block.source.documentId;
-    const document = await studyAssistantRepository(pool).document(owner, id, true);
+    const id = block.source.ma_tai_lieu;
+    const document = await studyAssistantRepository(pool).document(ma_nguoi_dung, id, true);
     const key =
       'formula-v5_' +
       createHash('sha256')
@@ -43,7 +43,7 @@ export async function persistFormulaImages(pool, config, owner, blocks) {
       block.cloudImage = cached;
       continue;
     }
-    if (!cache.has(id)) cache.set(id, (await documents.content(owner, id)).buffer);
+    if (!cache.has(id)) cache.set(id, (await documents.content(ma_nguoi_dung, id)).buffer);
     const crop = await renderFormulaCrop(cache.get(id), block.source, document.ma_bam_tap_tin);
     const sha = createHash('sha256').update(crop.bytes).digest('hex'),
       publicId = cloudPublicId(config, sha, 'formulas'),

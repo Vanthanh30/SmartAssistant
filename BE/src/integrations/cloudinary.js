@@ -22,37 +22,6 @@ export function cloudPublicId(config, key, kind) {
     .slice(0, 20);
   return `study_assistant/${scope}/${kind}/${kind === 'avatars' ? key.replace(/\.webp$/, '') : key}`;
 }
-export async function uploadCloudAsset(config, asset, path) {
-  if (!cloudEnabled(config) || asset.cloud_name !== config.CLOUDINARY_CLOUD_NAME)
-    throw new AppError(
-      503,
-      'CLOUDINARY_NOT_CONFIGURED',
-      'Cấu hình Cloudinary chưa phù hợp với tài nguyên.',
-    );
-  try {
-    const result = await cloudinary.uploader.upload(path, {
-      ...credentials(config),
-      resource_type: asset.resource_type,
-      type: 'authenticated',
-      public_id: asset.public_id,
-      overwrite: false,
-      timeout: 60000,
-    });
-    if (
-      result.public_id !== asset.public_id ||
-      result.type !== 'authenticated' ||
-      result.resource_type !== asset.resource_type ||
-      Number(result.bytes) !== Number(asset.size_bytes)
-    )
-      throw new Error('CLOUDINARY_INVALID_RESPONSE');
-  } catch {
-    throw new AppError(
-      503,
-      'CLOUDINARY_UPLOAD_FAILED',
-      'Không thể lưu file lên Cloudinary. Hệ thống sẽ thử lại trong giới hạn.',
-    );
-  }
-}
 export async function destroyCloudAsset(config, asset) {
   if (!cloudEnabled(config) || asset.cloud_name !== config.CLOUDINARY_CLOUD_NAME)
     throw new AppError(

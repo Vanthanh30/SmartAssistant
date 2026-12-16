@@ -17,12 +17,12 @@ export function googleConnectionService(
   const states = new Map();
   const hash = (value) => createHash('sha256').update(value).digest('hex');
   return {
-    async status(owner) {
-      const row = await calendarRepository(pool).connection(owner);
+    async status(ma_nguoi_dung) {
+      const row = await calendarRepository(pool).connection(ma_nguoi_dung);
       return {
         configured: googleConfigured(config),
-        status: row?.connectionStatus || 'disconnected',
-        email: row?.googleEmail || null,
+        trang_thai: row?.trang_thai || 'disconnected',
+        email_google: row?.email_google || null,
         warning:
           'Đồng bộ một chiều vào primary. Khi ngắt kết nối, event Google đã tạo vẫn có thể nhắc.',
       };
@@ -41,7 +41,7 @@ export function googleConnectionService(
         nonce = randomBytes(24).toString('hex'),
         verifier = randomBytes(32).toString('base64url');
       states.set(hash(state), {
-        owner: actor.user.id,
+        owner: actor.user.ma_nguoi_dung,
         csrf: actor.csrfToken,
         expires: clock() + 10 * 60000,
         nonce,
@@ -62,7 +62,7 @@ export function googleConnectionService(
       if (
         !saved ||
         saved.expires < clock() ||
-        saved.owner !== actor.user.id ||
+        saved.owner !== actor.user.ma_nguoi_dung ||
         saved.csrf !== actor.csrfToken
       )
         throw new AppError(
@@ -72,7 +72,7 @@ export function googleConnectionService(
         );
       if (error || !code)
         throw new AppError(400, 'OAUTH_DENIED', 'Chưa cấp quyền Google Calendar.');
-      return withOwnerLock(pool, actor.user.id, async (db) => {
+      return withOwnerLock(pool, actor.user.ma_nguoi_dung, async (db) => {
         let tokens;
         try {
           tokens = await adapter.exchange(code, saved.verifier, saved.nonce);
@@ -87,11 +87,11 @@ export function googleConnectionService(
           const repo = calendarRepository(db);
           if (!(await repo.actor(actor)))
             throw new AppError(401, 'SESSION_EXPIRED', 'Phiên đã hết hạn.');
-          const previous = await repo.connection(actor.user.id);
+          const previous = await repo.connection(actor.user.ma_nguoi_dung);
           if (
             previous &&
-            previous.googleSub !== tokens.sub &&
-            (await repo.accountEventCount(actor.user.id))
+            previous.dinh_danh_google !== tokens.sub &&
+            (await repo.accountEventCount(actor.user.ma_nguoi_dung))
           )
             throw new AppError(
               409,
@@ -99,9 +99,9 @@ export function googleConnectionService(
               'Còn event ID của tài khoản trước. Kết nối lại đúng tài khoản hoặc gỡ từng event trước khi đổi.',
             );
           const cipher = tokens.refreshToken
-            ? encryptToken(config, tokens.refreshToken, actor.user.id, tokens.sub)
-            : previous?.googleSub === tokens.sub
-              ? previous.ciphertext
+            ? encryptToken(config, tokens.refreshToken, actor.user.ma_nguoi_dung, tokens.sub)
+            : previous?.dinh_danh_google === tokens.sub
+              ? previous.refresh_token_ma_hoa
               : null;
           if (!cipher)
             throw new AppError(
@@ -109,25 +109,30 @@ export function googleConnectionService(
               'GOOGLE_REFRESH_REQUIRED',
               'Chưa nhận quyền truy cập ngoại tuyến. Kết nối lại và cấp quyền.',
             );
-          await repo.saveConnection(actor.user.id, tokens.sub, tokens.email, cipher);
+          await repo.saveConnection(actor.user.ma_nguoi_dung, tokens.sub, tokens.email, cipher);
           return { connected: true }; // no automatic upsert of reconnect_required sessions
         });
       });
     },
     async disconnect(actor) {
-      return withOwnerLock(pool, actor.user.id, async (db) => {
+      return withOwnerLock(pool, actor.user.ma_nguoi_dung, async (db) => {
         const repo = calendarRepository(db);
-        const previous = await repo.connection(actor.user.id);
+        const previous = await repo.connection(actor.user.ma_nguoi_dung);
         await transaction(db, async () => {
           if (!(await repo.actor(actor)))
             throw new AppError(401, 'SESSION_EXPIRED', 'Phiên đã hết hạn.');
-          await repo.disconnect(actor.user.id);
+          await repo.disconnect(actor.user.ma_nguoi_dung);
         });
-        let revoked = !previous?.ciphertext;
-        if (previous?.ciphertext)
+        let revoked = !previous?.refresh_token_ma_hoa;
+        if (previous?.refresh_token_ma_hoa)
           try {
             await adapter.revoke(
-              decryptToken(config, previous.ciphertext, actor.user.id, previous.googleSub),
+              decryptToken(
+                config,
+                previous.refresh_token_ma_hoa,
+                actor.user.ma_nguoi_dung,
+                previous.dinh_danh_google,
+              ),
             );
             revoked = true;
           } catch {
@@ -137,11 +142,11 @@ export function googleConnectionService(
       });
     },
     async openEvent(actor, id) {
-      return withOwnerLock(pool, actor.user.id, async (db) => {
+      return withOwnerLock(pool, actor.user.ma_nguoi_dung, async (db) => {
         const repo = calendarRepository(db),
-          row = await repo.get(actor.user.id, id),
-          connection = await repo.connection(actor.user.id);
-        if (!row?.eventId || connection?.connectionStatus !== 'connected')
+          row = await repo.get(actor.user.ma_nguoi_dung, id),
+          connection = await repo.connection(actor.user.ma_nguoi_dung);
+        if (!row?.dinh_danh_su_kien_google || connection?.trang_thai !== 'connected')
           throw new AppError(
             409,
             'GOOGLE_RECONNECT_REQUIRED',
@@ -149,7 +154,11 @@ export function googleConnectionService(
           );
         let event;
         try {
-          event = await adapter.get(actor.user.id, connection, row.eventId);
+          event = await adapter.get(
+            actor.user.ma_nguoi_dung,
+            connection,
+            row.dinh_danh_su_kien_google,
+          );
         } catch {
           throw new AppError(502, 'GOOGLE_EVENT_UNAVAILABLE', 'Không mở được event Google.');
         }

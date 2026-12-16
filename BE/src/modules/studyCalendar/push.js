@@ -2,7 +2,9 @@ import webpush from 'web-push';
 import { createHash } from 'node:crypto';
 import { AppError } from '../../shared/AppError.js';
 import { withOwnerLock, transaction } from './locks.js';
-import { json } from '../shared/repository.js';
+import { json } from '../../shared/repository.js';
+import { sessionRepository } from './sessionRepository.js';
+import { tables } from '../../shared/baseRepository.js';
 
 export const pushConfigured = (c) =>
   Boolean(c.WEB_PUSH_PUBLIC_KEY && c.WEB_PUSH_PRIVATE_KEY && c.WEB_PUSH_SUBJECT);
@@ -26,15 +28,12 @@ export function validPushEndpoint(endpoint) {
   }
 }
 
-export async function pushSubscription(pool, owner, input) {
+export async function pushSubscription(pool, ma_nguoi_dung, input) {
   if (!validPushEndpoint(input.endpoint))
     throw new AppError(422, 'INVALID_PUSH_ENDPOINT', 'Dịch vụ thông báo không được hỗ trợ.');
-  return withOwnerLock(pool, owner, (db) =>
+  return withOwnerLock(pool, ma_nguoi_dung, (db) =>
     transaction(db, async () => {
-      const [plans] = await db.execute(
-        'SELECT ma_ke_hoach,dieu_kien_hoc FROM ke_hoach_hoc WHERE ma_nguoi_dung=? ORDER BY ma_ke_hoach FOR UPDATE',
-        [owner],
-      );
+      const [plans] = await sessionRepository.planNotificationState(db, ma_nguoi_dung);
       if (!plans.length)
         throw new AppError(422, 'PLAN_REQUIRED', 'Tạo kế hoạch học trước khi bật nhắc nền.');
       const plan = plans[0],
@@ -47,10 +46,9 @@ export async function pushSubscription(pool, owner, input) {
       );
       if (input.keys) devices.push({ subscription: input, sent: previous?.sent || [] });
       state.pushDevices = devices.slice(-5);
-      await db.execute('UPDATE ke_hoach_hoc SET dieu_kien_hoc=? WHERE ma_ke_hoach=?', [
-        JSON.stringify(state),
-        plan.ma_ke_hoach,
-      ]);
+      await tables.plans.updateById(db, plan.ma_ke_hoach, {
+        dieu_kien_hoc: JSON.stringify(state),
+      });
       return { subscribed: Boolean(input.keys) };
     }),
   );
@@ -60,7 +58,7 @@ export async function pushSubscription(pool, owner, input) {
 // acknowledgements so edits, read state and subscription changes are preserved.
 export async function deliverStudyPush(
   pool,
-  owner,
+  ma_nguoi_dung,
   inbox,
   config,
   send = (...args) => webpush.sendNotification(...args),
@@ -71,9 +69,10 @@ export async function deliverStudyPush(
     (n) => !n.read && !n.withdrawn && now - +new Date(n.dueAt) <= 300000,
   );
   if (!due.length) return;
-  const [plans] = await pool.execute(
-    'SELECT ma_ke_hoach,dieu_kien_hoc FROM ke_hoach_hoc WHERE ma_nguoi_dung=? ORDER BY ma_ke_hoach LIMIT 1',
-    [owner],
+  const [plans] = await tables.plans.find(
+    pool,
+    { ma_nguoi_dung: ma_nguoi_dung },
+    { columns: ['ma_ke_hoach', 'dieu_kien_hoc'], orderBy: 'ma_ke_hoach', limit: 1 },
   );
   if (!plans.length) return;
   const plan = plans[0],
@@ -95,7 +94,7 @@ export async function deliverStudyPush(
           body: 'Bạn có thông báo học tập mới. Mở lịch để xem buổi học.',
           url:
             pending.length === 1 && pending[0].kind !== 'cancelled'
-              ? `/app/study-calendar/sessions/${pending[0].session.id}`
+              ? `/app/study-calendar/sessions/${pending[0].session.ma_buoi_hoc}`
               : '/app/study-calendar',
           tag: `study-${id}`,
         }),
@@ -113,11 +112,12 @@ export async function deliverStudyPush(
       if ([404, 410].includes(error.statusCode)) expired = true;
       else continue; // Retry next worker tick; never mark delivered after failure.
     }
-    await withOwnerLock(pool, owner, (db) =>
+    await withOwnerLock(pool, ma_nguoi_dung, (db) =>
       transaction(db, async () => {
-        const [rows] = await db.execute(
-          'SELECT dieu_kien_hoc FROM ke_hoach_hoc WHERE ma_ke_hoach=? AND ma_nguoi_dung=? FOR UPDATE',
-          [plan.ma_ke_hoach, owner],
+        const [rows] = await tables.plans.find(
+          db,
+          { ma_ke_hoach: plan.ma_ke_hoach, ma_nguoi_dung: ma_nguoi_dung },
+          { columns: ['dieu_kien_hoc'], forUpdate: true },
         );
         if (!rows.length) return;
         const state = json(rows[0].dieu_kien_hoc) || {};
@@ -128,10 +128,9 @@ export async function deliverStudyPush(
               ? { ...d, sent: [...new Set([...d.sent, ...pending.map((n) => n.id)])].slice(-500) }
               : d,
           );
-        await db.execute('UPDATE ke_hoach_hoc SET dieu_kien_hoc=? WHERE ma_ke_hoach=?', [
-          JSON.stringify(state),
-          plan.ma_ke_hoach,
-        ]);
+        await tables.plans.updateById(db, plan.ma_ke_hoach, {
+          dieu_kien_hoc: JSON.stringify(state),
+        });
       }),
     );
   }

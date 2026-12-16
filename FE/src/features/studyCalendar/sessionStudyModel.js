@@ -8,19 +8,20 @@ export function sessionStudyModel(session) {
     return { ...session.lesson, prepared: true };
   const duration = Math.max(
     1,
-    Math.round((new Date(session.end) - new Date(session.start)) / 60000),
+    Math.round((new Date(session.ket_thuc_luc) - new Date(session.bat_dau_luc)) / 60000),
   );
-  const from = Number(session.pageFrom),
-    to = Number(session.pageTo);
+  const from = Number(session.trang_bat_dau),
+    to = Number(session.trang_ket_thuc);
   const validScope =
-    session.documentId &&
+    session.ma_tai_lieu &&
     Number.isInteger(from) &&
     Number.isInteger(to) &&
     from > 0 &&
     to >= from;
+  const pageSpan = validScope ? Math.max(1, to - from + 1) : 1;
   return {
     prepared: false,
-    objectives: [session.goal || session.title || "Học nội dung đã lên lịch."],
+    objectives: [session.noi_dung_can_hoc || session.tieu_de || "Học nội dung đã lên lịch."],
     topics: [],
     activities: [
       {
@@ -33,15 +34,15 @@ export function sessionStudyModel(session) {
     resources: validScope
       ? [
           {
-            documentId: String(session.documentId),
-            pageFrom: from,
-            pageTo: to,
-            fileName: "Tài liệu của buổi học",
+            ma_tai_lieu: String(session.ma_tai_lieu),
+            trang_bat_dau: from,
+            trang_ket_thuc: to,
+            ten_tai_lieu: "Tài liệu của buổi học",
             chunkIds: [],
           },
         ]
       : [],
-    quizCount: 5,
-    flashcardCount: 5,
+    quizCount: Math.max(4, Math.min(20, Math.round(pageSpan * 2))),
+    flashcardCount: Math.max(4, Math.min(20, Math.round(pageSpan * 2.5))),
   };
 }

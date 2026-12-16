@@ -20,7 +20,7 @@ export function AdminDashboard(){
  const data=query.data;
  return <section className="admin-dashboard">
     <SectionHeading icon={LayoutDashboard} eyebrow="QUẢN TRỊ HỆ THỐNG" title="Tổng quan"/>
-    <p className="hint">Thẻ tổng là dữ liệu hiện tại. Bộ lọc chỉ áp dụng cho lượt hỏi đáp, chỉ số phản hồi và biểu đồ hoạt động. Ngày theo Asia/Ho_Chi_Minh; lượt hỏi chỉ tính hội thoại còn lưu. Khoảng tùy chọn tối đa 93 ngày.</p>
+    <p className="hint">Thẻ tổng là dữ liệu hiện tại. Bộ lọc chỉ áp dụng cho lượt hỏi đáp, chỉ số phản hồi và biểu đồ hoạt động (tính theo múi giờ Việt Nam, tối đa 93 ngày).</p>
     <div className="dashboard-toolbar">
     <form onSubmit={apply}>
     <label>Khoảng thống kê<select value={filter} onChange={e=>{setFilter(e.target.value);if(e.target.value!=='custom'){setRange({days:e.target.value});setError('');}}}>
@@ -37,7 +37,7 @@ export function AdminDashboard(){
     </>}</form>
     <Button disabled={query.isFetching} onClick={()=>query.refetch({cancelRefetch:false})}>
     <RefreshCw size={16} aria-hidden="true"/>{query.isFetching?'Đang cập nhật…':'Làm mới'}</Button>
-    </div>{error&&<p role="alert">{error}</p>}{data&&<p className="hint">Cập nhật: {time(data.updatedAt)} · Hoạt động: {data.range.start} – {data.range.end}</p>}
+    </div>{error&&<p role="alert">{error}</p>}{data&&<p className="hint">Cập nhật: {time(data.ngay_cap_nhat)} · Hoạt động: {data.range.start} – {data.range.end}</p>}
  {query.isPending?<StatusPanel title="Đang tải thống kê…"/>:query.isError?<StatusPanel title="Không thể tải dashboard" retry={()=>query.refetch({cancelRefetch:false})}>
     <p>{query.error.message}</p>
     </StatusPanel>:<>

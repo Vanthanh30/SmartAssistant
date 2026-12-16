@@ -1,10 +1,10 @@
 export const dto = (h) => ({
-  id: String(h.ma_hoi_thoai),
-  courseId: String(h.ma_mon_hoc),
-  title: h.tieu_de,
-  courseName: h.ten_mon_hoc,
-  createdAt: h.ngay_tao,
-  updatedAt: h.ngay_cap_nhat,
+  ma_hoi_thoai: String(h.ma_hoi_thoai),
+  ma_mon_hoc: String(h.ma_mon_hoc),
+  tieu_de: h.tieu_de,
+  ten_mon_hoc: h.ten_mon_hoc,
+  ngay_tao: h.ngay_tao,
+  ngay_cap_nhat: h.ngay_cap_nhat,
 });
 export const text = (blocks) =>
   blocks

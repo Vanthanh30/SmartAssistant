@@ -1,5 +1,5 @@
 import { OAuth2Client } from 'google-auth-library';
-import { randomBytes } from 'node:crypto';
+
 import { decryptToken, tokenKey } from './crypto.js';
 export const CALENDAR_SCOPE = 'https://www.googleapis.com/auth/calendar.events.owned';
 export function googleConfigured(config) {
@@ -24,7 +24,6 @@ export function googleConfigured(config) {
   }
 }
 
-export const eventId = () => randomBytes(20).toString('hex'); // base32hex subset, unrelated to auto-increment IDs
 export function safeEventUrl(value) {
   try {
     const url = new URL(value);
@@ -95,7 +94,12 @@ export function googleAdapter(config) {
     const auth = client(signal);
     let refresh;
     try {
-      refresh = decryptToken(config, connection.ciphertext, owner, connection.googleSub);
+      refresh = decryptToken(
+        config,
+        connection.refresh_token_ma_hoa,
+        owner,
+        connection.dinh_danh_google,
+      );
     } catch {
       throw Object.assign(Error('TOKEN_INVALID'), { status: 401 });
     }

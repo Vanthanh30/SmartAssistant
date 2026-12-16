@@ -16,6 +16,8 @@ import faiss
 import numpy as np
 import torch
 from sentence_transformers import SentenceTransformer
+from text_repair import repair_vietnamese
+from stored_fields import decode_manifest
 
 
 def digest(value):
@@ -92,6 +94,8 @@ class Pipeline:
                 torch.set_num_threads(4)
                 self.model = SentenceTransformer(self.config['model'], revision=self.config['revision'],
                                                 device='cpu', trust_remote_code=False)
+                # Warm up PyTorch CPU kernels at startup so the first user query does not pay a 1-5s JIT penalty.
+                self.model.encode(['query: warmup'], normalize_embeddings=True, show_progress_bar=False)
             return self.model
 
     def contract(self):
@@ -108,7 +112,7 @@ class Pipeline:
                 if page['pageNumber'] != index:
                     raise ValueError('INVALID_PAGE_SEQUENCE')
                 normalized = unicodedata.normalize('NFC', page['text']).replace('\r\n', '\n').replace('\r', '\n')
-                normalized = normalized.replace('\u00a0', ' ')
+                normalized = repair_vietnamese(normalized.replace('\u00a0', ' '))
                 left = len(text); text += normalized
                 page_map.append({'page': index, 'start': left, 'end': len(text)})
                 text += '\n\n' if index < len(pages) else ''
@@ -121,17 +125,17 @@ class Pipeline:
                                    self.config['parent_tokens'], self.config['overlap'], part['start'], part['end'], part['text']])
                 windows = list(segments(tokenizer, part['text'], model.max_seq_length,
                                         self.config['overlap'], 'passage: '))
-                parents.append({'id': chunk_id, 'order': order, 'content': part['text'],
-                                'pageFrom': mapping[0]['page'], 'pageTo': mapping[-1]['page'],
+                parents.append({'ma_doan_tai_lieu': chunk_id, 'thu_tu_doan': order, 'noi_dung': part['text'],
+                                'trang_bat_dau': mapping[0]['page'], 'trang_ket_thuc': mapping[-1]['page'],
                                 'tokenCount': part['tokens'], 'start': part['start'], 'end': part['end'],
                                 'pageMap': mapping, 'windows': windows})
             if not parents:
                 raise ValueError('NO_USABLE_CHUNKS')
             return {'contract': self.contract(), 'chunks': parents}
 
-    def embed(self, owner, course, document, chunks):
+    def embed(self, ma_nguoi_dung, ma_mon_hoc, ma_tai_lieu, chunks):
         with self.lock:
-            scope = self.safe_path(self.config['vector_root'], f'{owner}/{course}/{document}/{"0" * 64}').parent
+            scope = self.safe_path(self.config['vector_root'], f'{ma_nguoi_dung}/{ma_mon_hoc}/{ma_tai_lieu}/{"0" * 64}').parent
             if (scope / '.deleted').exists():
                 raise ValueError('DOCUMENT_DELETED')
             model = self.load(); texts = []; ids = []; windows = []
@@ -140,10 +144,10 @@ class Pipeline:
                     value = 'passage: ' + window['text']
                     if len(model.tokenizer(value, truncation=False)['input_ids']) > model.max_seq_length:
                         raise ValueError('WINDOW_EXCEEDS_MODEL_LIMIT')
-                    texts.append(value); ids.append(chunk['id'])
-                    windows.append({'chunkId': chunk['id'], 'start': window['start'], 'end': window['end'],
-                                    'tokens': window['tokens'], 'windowId': digest([chunk['id'], window['start'], window['end']])})
-            key = f'{owner}/{course}/{document}/{digest([self.contract(), texts, ids])}'
+                    texts.append(value); ids.append(chunk['ma_doan_tai_lieu'])
+                    windows.append({'ma_doan_tai_lieu': chunk['ma_doan_tai_lieu'], 'start': window['start'], 'end': window['end'],
+                                    'tokens': window['tokens'], 'windowId': digest([chunk['ma_doan_tai_lieu'], window['start'], window['end']])})
+            key = f'{ma_nguoi_dung}/{ma_mon_hoc}/{ma_tai_lieu}/{digest([self.contract(), texts, ids])}'
             destination = self.safe_path(self.config['vector_root'], key)
             if not destination.exists():
                 # Parent overlap can repeat windows. Encode each distinct passage once.
@@ -159,11 +163,11 @@ class Pipeline:
                     np.save(output, vectors, allow_pickle=False); output.flush(); os.fsync(output.fileno())
                 checksum = hashlib.sha256((temporary / 'vectors.npy').read_bytes()).hexdigest()
                 write_json(temporary / 'manifest.json', {'contract': self.contract(), 'ids': ids, 'windows': windows,
-                           'owner': owner, 'course': course, 'document': document, 'sha256': checksum})
+                           'ma_nguoi_dung': ma_nguoi_dung, 'ma_mon_hoc': ma_mon_hoc, 'ma_tai_lieu': ma_tai_lieu, 'sha256': checksum})
                 os.replace(temporary, destination)
-            manifest = json.loads((destination / 'manifest.json').read_text(encoding='utf-8'))
+            manifest = decode_manifest((destination / 'manifest.json').read_text(encoding='utf-8'))
             if (manifest['contract'] != self.contract() or manifest['ids'] != ids or manifest['windows'] != windows
-                    or manifest['owner'] != owner or manifest['course'] != course or manifest['document'] != document
+                    or manifest['ma_nguoi_dung'] != ma_nguoi_dung or manifest['ma_mon_hoc'] != ma_mon_hoc or manifest['ma_tai_lieu'] != ma_tai_lieu
                     or hashlib.sha256((destination / 'vectors.npy').read_bytes()).hexdigest() != manifest['sha256']):
                 raise ValueError('VECTOR_INTEGRITY_FAILED')
             return {'vectorKey': key, 'windows': len(ids), 'contract': self.contract()}
@@ -178,17 +182,17 @@ class Pipeline:
             raise ValueError('INVALID_ARTIFACT_KEY')
         return path
 
-    def build(self, owner, course, keys):
+    def build(self, ma_nguoi_dung, ma_mon_hoc, keys):
         with self.lock:
             contract = self.contract(); arrays = []; ids = []; windows = []
             for key in sorted(set(keys)):
-                if not key.startswith(f'{owner}/{course}/'):
+                if not key.startswith(f'{ma_nguoi_dung}/{ma_mon_hoc}/'):
                     raise ValueError('SCOPE_MISMATCH')
                 directory = self.safe_path(self.config['vector_root'], key)
                 if (directory.parent / '.deleted').exists():
                     raise ValueError('DOCUMENT_DELETED')
-                manifest = json.loads((directory / 'manifest.json').read_text(encoding='utf-8'))
-                if manifest['owner'] != owner or manifest['course'] != course or manifest['document'] != key.split('/')[2]:
+                manifest = decode_manifest((directory / 'manifest.json').read_text(encoding='utf-8'))
+                if manifest['ma_nguoi_dung'] != ma_nguoi_dung or manifest['ma_mon_hoc'] != ma_mon_hoc or manifest['ma_tai_lieu'] != key.split('/')[2]:
                     raise ValueError('VECTOR_SCOPE_MISMATCH')
                 if manifest['contract'] != contract:
                     raise ValueError('MODEL_CONTRACT_MISMATCH')
@@ -201,7 +205,7 @@ class Pipeline:
                 arrays.append(vectors); ids.extend(manifest['ids']); windows.extend(manifest['windows'])
             if not arrays:
                 raise ValueError('EMPTY_INDEX')
-            version = digest([contract, sorted(set(keys))]); key = f'{owner}/{course}/{version}'
+            version = digest([contract, sorted(set(keys))]); key = f'{ma_nguoi_dung}/{ma_mon_hoc}/{version}'
             destination = self.safe_path(self.config['index_root'], key)
             if not destination.exists():
                 destination.parent.mkdir(parents=True, exist_ok=True)
@@ -212,25 +216,25 @@ class Pipeline:
                     os.fsync(output.fileno())
                 checksum = hashlib.sha256((temporary / 'index.faiss').read_bytes()).hexdigest()
                 write_json(temporary / 'manifest.json', {'contract': contract, 'ids': ids, 'windows': windows,
-                    'owner': owner, 'course': course, 'version': version, 'sha256': checksum})
+                    'ma_nguoi_dung': ma_nguoi_dung, 'ma_mon_hoc': ma_mon_hoc, 'version': version, 'sha256': checksum})
                 os.replace(temporary, destination)
-            manifest = json.loads((destination / 'manifest.json').read_text(encoding='utf-8'))
+            manifest = decode_manifest((destination / 'manifest.json').read_text(encoding='utf-8'))
             existing = faiss.read_index(str(destination / 'index.faiss'))
             if (manifest['contract'] != contract or manifest['ids'] != ids or manifest['version'] != version
-                    or manifest['owner'] != owner or manifest['course'] != course
+                    or manifest['ma_nguoi_dung'] != ma_nguoi_dung or manifest['ma_mon_hoc'] != ma_mon_hoc
                     or existing.d != contract['dimension'] or existing.ntotal != len(ids)
                     or hashlib.sha256((destination / 'index.faiss').read_bytes()).hexdigest() != manifest['sha256']):
                 raise ValueError('INDEX_INTEGRITY_FAILED')
-            return {'version': version, 'manifestKey': key, 'positions': [{'chunkId': chunk_id, 'position': i} for i, chunk_id in enumerate(ids)], **contract}
+            return {'version': version, 'manifestKey': key, 'positions': [{'ma_doan_tai_lieu': chunk_id, 'ma_trong_chi_muc': i} for i, chunk_id in enumerate(ids)], **contract}
 
-    def search(self, owner, course, key, query, limit, allowed_chunk_ids=None, timings=None, snapshot=None):
+    def search(self, ma_nguoi_dung, ma_mon_hoc, key, query, limit, allowed_chunk_ids=None, timings=None, snapshot=None):
         with self.lock:
             began = time.perf_counter()
-            if not key.startswith(f'{owner}/{course}/'):
+            if not key.startswith(f'{ma_nguoi_dung}/{ma_mon_hoc}/'):
                 raise ValueError('SCOPE_MISMATCH')
             directory = self.safe_path(self.config['index_root'], key)
-            manifest = snapshot[0] if snapshot is not None else json.loads((directory / 'manifest.json').read_text(encoding='utf-8'))
-            if manifest['owner'] != owner or manifest['course'] != course or manifest['version'] != key.split('/')[-1]:
+            manifest = snapshot[0] if snapshot is not None else decode_manifest((directory / 'manifest.json').read_text(encoding='utf-8'))
+            if manifest['ma_nguoi_dung'] != ma_nguoi_dung or manifest['ma_mon_hoc'] != ma_mon_hoc or manifest['version'] != key.split('/')[-1]:
                 raise ValueError('INDEX_SCOPE_MISMATCH')
             if manifest['contract'] != self.contract():
                 raise ValueError('MODEL_CONTRACT_MISMATCH')
@@ -285,21 +289,21 @@ class Pipeline:
                     continue
                 chunk_id = candidate_ids[int(position)]
                 if chunk_id not in seen:
-                    seen.add(chunk_id); results.append({'chunkId': chunk_id, 'score': float(score)})
+                    seen.add(chunk_id); results.append({'ma_doan_tai_lieu': chunk_id, 'score': float(score)})
                 if len(results) == limit:
                     break
             return {'version': manifest['version'], 'candidates': results}
 
-    def search_many(self, owner, course, key, queries, limit, allowed_chunk_ids=None):
+    def search_many(self, ma_nguoi_dung, ma_mon_hoc, key, queries, limit, allowed_chunk_ids=None):
         if not 1 <= len(queries) <= 8 or any(not isinstance(query, str) or not query.strip() for query in queries):
             raise ValueError('INVALID_QUERY_BATCH')
         with self.lock:
-            if not key.startswith(f'{owner}/{course}/'):
+            if not key.startswith(f'{ma_nguoi_dung}/{ma_mon_hoc}/'):
                 raise ValueError('SCOPE_MISMATCH')
             scope_started = time.perf_counter()
             directory = self.safe_path(self.config['index_root'], key)
-            manifest = json.loads((directory / 'manifest.json').read_text(encoding='utf-8'))
-            if manifest['owner'] != owner or manifest['course'] != course or manifest['version'] != key.split('/')[-1]:
+            manifest = decode_manifest((directory / 'manifest.json').read_text(encoding='utf-8'))
+            if manifest['ma_nguoi_dung'] != ma_nguoi_dung or manifest['ma_mon_hoc'] != ma_mon_hoc or manifest['version'] != key.split('/')[-1]:
                 raise ValueError('INDEX_SCOPE_MISMATCH')
             index_bytes = (directory / 'index.faiss').read_bytes()
             if hashlib.sha256(index_bytes).hexdigest() != manifest['sha256']:
@@ -324,19 +328,19 @@ class Pipeline:
                         self.query_vectors.popitem(last=False)
             timings = {'embeddingMs': (time.perf_counter() - began) * 1000,
                        'indexAndScopeMs': scope_ms, 'faissMs': 0.0}
-            results = [self.search(owner, course, key, query, limit, allowed_chunk_ids, timings,
+            results = [self.search(ma_nguoi_dung, ma_mon_hoc, key, query, limit, allowed_chunk_ids, timings,
                                    (manifest, index_bytes)) for query in queries]
             if len({result['version'] for result in results}) != 1:
                 raise ValueError('INDEX_VERSION_CHANGED')
             return {'version': results[0]['version'], 'rankings': [result['candidates'] for result in results],
                     'timings': {name: round(value, 3) for name, value in timings.items()}}
 
-    def purge(self, owner, course, document, keep_index_key):
+    def purge(self, ma_nguoi_dung, ma_mon_hoc, ma_tai_lieu, keep_index_key):
         with self.lock:
-            scope = self.safe_path(self.config['vector_root'], f'{owner}/{course}/{document}/{"0" * 64}').parent
+            scope = self.safe_path(self.config['vector_root'], f'{ma_nguoi_dung}/{ma_mon_hoc}/{ma_tai_lieu}/{"0" * 64}').parent
             scope.mkdir(parents=True, exist_ok=True)
             # Durable tombstone rejects delayed HTTP embedding/build after Node cancellation.
-            write_json(scope / '.deleted', {'document': document})
+            write_json(scope / '.deleted', {'ma_tai_lieu': ma_tai_lieu})
             for child in scope.iterdir():
                 if child.name == '.deleted':
                     continue
@@ -348,9 +352,9 @@ class Pipeline:
                     shutil.rmtree(child)
                 else:
                     child.unlink()
-            index_scope = self.safe_path(self.config['index_root'], f'{owner}/{course}/{"0" * 64}').parent
+            index_scope = self.safe_path(self.config['index_root'], f'{ma_nguoi_dung}/{ma_mon_hoc}/{"0" * 64}').parent
             if keep_index_key is not None:
-                if not keep_index_key.startswith(f'{owner}/{course}/'):
+                if not keep_index_key.startswith(f'{ma_nguoi_dung}/{ma_mon_hoc}/'):
                     raise ValueError('SCOPE_MISMATCH')
                 keep = self.safe_path(self.config['index_root'], keep_index_key)
                 if not (keep / 'manifest.json').is_file():
@@ -371,14 +375,14 @@ class Pipeline:
                         child.unlink()
             return {'success': True}
 
-    def reconcile(self, owner, course, keep_indexes, keep_vectors, busy_documents, grace_seconds):
+    def reconcile(self, ma_nguoi_dung, ma_mon_hoc, keep_indexes, keep_vectors, busy_documents, grace_seconds):
         with self.lock:
             cutoff = time.time() - grace_seconds; removed = 0
-            index_scope = self.safe_path(self.config['index_root'], f'{owner}/{course}/{"0" * 64}').parent
-            vector_scope = self.safe_path(self.config['vector_root'], f'{owner}/{course}/1/{"0" * 64}').parent.parent
+            index_scope = self.safe_path(self.config['index_root'], f'{ma_nguoi_dung}/{ma_mon_hoc}/{"0" * 64}').parent
+            vector_scope = self.safe_path(self.config['vector_root'], f'{ma_nguoi_dung}/{ma_mon_hoc}/1/{"0" * 64}').parent.parent
             keep_paths = {self.safe_path(self.config['index_root'], key) for key in keep_indexes}
             vector_paths = {self.safe_path(self.config['vector_root'], key) for key in keep_vectors}
-            if any(not key.startswith(f'{owner}/{course}/') for key in keep_indexes + keep_vectors):
+            if any(not key.startswith(f'{ma_nguoi_dung}/{ma_mon_hoc}/') for key in keep_indexes + keep_vectors):
                 raise ValueError('SCOPE_MISMATCH')
             missing_references = sum(not (path / 'manifest.json').is_file() or not (path / 'index.faiss').is_file() for path in keep_paths)
             missing_references += sum(not (path / 'manifest.json').is_file() or not (path / 'vectors.npy').is_file() for path in vector_paths)

@@ -29,6 +29,40 @@ for the Q&A model before switching to Flash-Lite. Gemini 3 requests also support
 
 No database schema changes, libraries, services or reindexing.
 
+## Summary recovery fix — 2026-12-13
+
+The failed turn 122 in conversation 65 recorded `outline_fallback` with
+`INVALID_SUMMARY_EVIDENCE`. Its selected PDF 25 was ready: five pages, six chunks
+and 8,762 extracted characters. A readonly replay exposed an additional validation
+problem: summaries of 1,580 and 1,614 characters exceeded the old 1,200-character
+limit despite the document having twelve main topics. Length violations were
+previously classified as invalid evidence, so the repair prompt addressed citations
+instead of asking for a shorter summary.
+
+The summary length allowance now considers both source size and verified main
+headings, reserving 200 characters per distinct topic within the existing
+1,200–6,000 character bounds. This PDF receives a 2,400-character allowance.
+Overlong responses have a separate diagnostic code and one targeted repair.
+Summary evidence IDs are constrained to the current chunk IDs in the JSON schema,
+and prompts distinguish chunk IDs from passage IDs and document IDs.
+
+Invalid generated content may now use the configured distinct fallback model,
+subject to the existing two-job and shared-timeout limits. Source-size/context
+budget failures and timeouts do not start another job; auth/quota failures still
+propagate. Every successful result still needs independent content verification
+and valid original-source citations. Unsuccessful reading aids are no longer
+cached for either single-PDF or combined requests, so a fresh request can recover.
+
+Validation:
+
+- 26 backend tests passed, including 13 summary recovery regression tests; lint
+  and formatting checks for the changed files passed.
+- A readonly replay on the same PDF returned a verified 1,802-character knowledge
+  summary with eight valid citations, covering the twelve topics. It used two
+  Gemini requests and took approximately 4.37 seconds in that measurement.
+- The replay did not save a summary or change the old conversation turn. The user
+  must send a new summary request to obtain a new response in the UI.
+
 Validation on 2026-10-28:
 
 - 86 automated tests passed; lint and format checks passed.

@@ -1,18 +1,18 @@
 import { adminRepository, adminLists } from './repository.js';
 import { audit, recentAudit } from './auditRepository.js';
 import { userDto } from './mapper.js';
-import { toDb, fromDb } from '../shared/values.js';
+import { toDb, fromDb } from '../../helpers/values.js';
 import { AppError } from '../../shared/AppError.js';
 import { dashboardRange } from './dashboard/service.js';
 import { documentService } from '../documents/service.js';
-import { atomic, missing } from '../shared/repository.js';
+import { atomic, missing } from '../../shared/repository.js';
 import { assertActiveActor, revokeOwnerSessions } from '../auth/service.js';
 
 async function embeddingConfiguration(pool) {
   const [rows] = await adminRepository.embeddingConfiguration(pool);
   return rows.map((row) => ({
     ...((typeof row.contract === 'string' ? JSON.parse(row.contract) : row.contract) || {}),
-    model: row.ten_mo_hinh,
+    ten_mo_hinh: row.ten_mo_hinh,
   }));
 }
 export function adminService(pool, config) {
@@ -29,13 +29,13 @@ export function adminService(pool, config) {
       data: await Promise.all(
         rows.map(async (d) => ({
           ...(await documents.dto(d)),
-          courseName: d.ten_mon_hoc,
+          ten_mon_hoc: d.ten_mon_hoc,
           uploadedBy: {
-            id: String(d.ma_nguoi_dung),
-            fullName: d.ho_ten,
+            ma_nguoi_dung: String(d.ma_nguoi_dung),
+            ho_ten: d.ho_ten,
             email: d.email,
-            role: fromDb(d.vai_tro),
-            status: fromDb(d.owner_status),
+            vai_tro: fromDb(d.vai_tro),
+            trang_thai: fromDb(d.trang_thai_nguoi_dung),
           },
         })),
       ),
@@ -57,23 +57,23 @@ export function adminService(pool, config) {
         meta: { ...f, total: Number(count[0].n) },
       };
     },
-    userDetail: async ({ ids }) => userDto(await getUser(ids.userId)),
+    userDetail: async ({ ids }) => userDto(await getUser(ids.ma_nguoi_dung)),
     updateUserStatus: async ({ ids, auth, input }) => {
-      const id = ids.userId;
+      const id = ids.ma_nguoi_dung;
       await atomic(pool, async (db) => {
         await adminRepository.lockAdmins(db);
         await assertActiveActor(db, config, auth, 'admin');
         const [r] = await adminRepository.lockUser(db, [id]);
         if (!r.length) throw missing();
-        if (r[0].vai_tro === 'quản trị viên' && input.status === 'blocked') {
+        if (r[0].vai_tro === 'quản trị viên' && input.trang_thai === 'blocked') {
           const [admins] = await adminRepository.activeAdmins(db);
           if (Number(admins[0].n) <= 1)
             throw new AppError(409, 'LAST_ACTIVE_ADMIN', 'Không thể khóa quản trị viên cuối cùng.');
         }
-        if (input.status === 'blocked') await revokeOwnerSessions(config, id);
-        await adminRepository.setUserStatus(db, [toDb(input.status), id]);
+        if (input.trang_thai === 'blocked') await revokeOwnerSessions(config, id);
+        await adminRepository.setUserStatus(db, [toDb(input.trang_thai), id]);
       });
-      await audit(config, auth, 'user.' + input.status, id);
+      await audit(config, auth, 'user.' + input.trang_thai, id);
       return userDto(await getUser(id));
     },
     listDocuments: async ({ filters }) => ({ ...(await docRows(filters)) }),
@@ -82,39 +82,39 @@ export function adminService(pool, config) {
       const { rows: r, count } = await repository.courses(filters);
       return {
         data: r.map((m) => ({
-          id: String(m.ma_mon_hoc),
-          name: m.ten_mon_hoc,
-          userId: String(m.ma_nguoi_dung),
-          ownerName: m.ho_ten,
+          ma_mon_hoc: String(m.ma_mon_hoc),
+          ten_mon_hoc: m.ten_mon_hoc,
+          ma_nguoi_dung: String(m.ma_nguoi_dung),
+          ho_ten: m.ho_ten,
         })),
         meta: { ...f, total: Number(count[0].n) },
       };
     },
     documentDetail: async ({ params }) => {
-      const owner = await documentOwner(params.id);
+      const owner = await documentOwner(params.ma_tai_lieu);
       const rows = await docRows({
-        documentId: params.id,
+        ma_tai_lieu: params.ma_tai_lieu,
         page: 1,
         pageSize: 1,
       });
       return {
         ...rows.data[0],
-        ...(await documents.get(owner, params.id)),
+        ...(await documents.get(owner, params.ma_tai_lieu)),
       };
     },
     documentContent: async ({ params }) =>
-      await documents.content(await documentOwner(params.id), params.id),
+      await documents.content(await documentOwner(params.ma_tai_lieu), params.ma_tai_lieu),
     removeDocument: async ({ params, auth }) => {
-      const owner = await documentOwner(params.id);
+      const owner = await documentOwner(params.ma_tai_lieu);
       const result = await documents.remove(
         {
           ...auth,
           user: { ...auth.user, id: owner },
           originalActor: auth,
         },
-        params.id,
+        params.ma_tai_lieu,
       );
-      await audit(config, auth, 'document.delete', params.id);
+      await audit(config, auth, 'document.delete', params.ma_tai_lieu);
       return result;
     },
     dashboard: async ({ query }) => {
@@ -130,11 +130,11 @@ export function adminService(pool, config) {
         unsupported: 0,
       };
       for (const s of states) {
-        s.status = fromDb(s.status);
+        s.trang_thai = fromDb(s.trang_thai);
         docs.total += Number(s.count);
-        if (s.status === 'uploaded' || s.status === 'processing')
+        if (s.trang_thai === 'uploaded' || s.trang_thai === 'processing')
           docs.processing += Number(s.count);
-        else if (Object.hasOwn(docs, s.status)) docs[s.status] += Number(s.count);
+        else if (Object.hasOwn(docs, s.trang_thai)) docs[s.trang_thai] += Number(s.count);
       }
       const activity = await (await adminRepository.activity(pool, [range.from, range.to]))[0][0];
       const total = Number(activity.total),
@@ -154,7 +154,7 @@ export function adminService(pool, config) {
           count: Number(rows.find((r) => r.day === day)?.count || 0),
         }));
       return {
-        updatedAt: new Date().toISOString(),
+        ngay_cap_nhat: new Date().toISOString(),
         timezone: 'Asia/Ho_Chi_Minh',
         range: { start: range.start, end: range.end },
         totals: {
@@ -177,14 +177,11 @@ export function adminService(pool, config) {
           questions: fill(questions),
           uploads: fill(uploads),
           documentStates: states.map((s) => ({
-            status: s.status,
+            trang_thai: s.trang_thai,
             count: Number(s.count),
           })),
         },
-        recentDocuments: (await docRows({ page: 1, pageSize: 10 })).data.map((d) => ({
-          ...d,
-          uploader: d.uploadedBy.fullName,
-        })),
+        recentDocuments: (await docRows({ page: 1, pageSize: 10 })).data,
         audit: await recentAudit(config),
         configuration: {
           llmModel: config.LLM_MODEL || null,

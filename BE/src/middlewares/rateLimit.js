@@ -13,7 +13,7 @@ export const avatarRateLimit = () =>
   rateLimit({
     windowMs: 15 * 60 * 1000,
     limit: 20,
-    keyGenerator: (req) => req.auth.user.id,
+    keyGenerator: (req) => req.auth.user.ma_nguoi_dung,
     standardHeaders: 'draft-8',
     legacyHeaders: false,
     handler: (req, res, next) =>
@@ -23,7 +23,7 @@ export const studentRateLimit = () =>
   rateLimit({
     windowMs: 60000,
     limit: 10,
-    keyGenerator: (req) => req.auth.user.id,
+    keyGenerator: (req) => req.auth.user.ma_nguoi_dung,
     standardHeaders: 'draft-8',
     legacyHeaders: false,
   });
@@ -31,7 +31,7 @@ export const calendarSyncRateLimit = () =>
   rateLimit({
     windowMs: 60000,
     limit: 60,
-    keyGenerator: (req) => req.auth.user.id,
+    keyGenerator: (req) => req.auth.user.ma_nguoi_dung,
     standardHeaders: 'draft-8',
     legacyHeaders: false,
     handler: (req, res, next) =>

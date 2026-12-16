@@ -1,14 +1,25 @@
 import { deliverStudyPush } from './push.js';
 import { createHash } from 'node:crypto';
 import { withOwnerLock, transaction } from './locks.js';
-import { json, missing } from '../shared/repository.js';
+import { json, missing } from '../../shared/repository.js';
 import { decorate, dto } from './sessionMapper.js';
+import { sessionRepository } from './sessionRepository.js';
+import { tables } from '../../shared/baseRepository.js';
 
 const retention = 30 * 86400000;
-// Delivery identity deliberately excludes Google sync and completion revisions.
+// Keep reminderKey identical across API and worker processes so snapshots never diverge.
 export const reminderKey = (s) =>
   createHash('sha256')
-    .update(JSON.stringify([s.id, s.title, s.goal, s.start, s.end, s.reminderMinutes]))
+    .update(
+      JSON.stringify([
+        s.ma_buoi_hoc,
+        s.tieu_de,
+        s.noi_dung_can_hoc,
+        s.bat_dau_luc,
+        s.ket_thuc_luc,
+        s.nhac_truoc_phut,
+      ]),
+    )
     .digest('hex')
     .slice(0, 24);
 
@@ -17,18 +28,24 @@ export function reconcileNotifications(previous = {}, sessions, now) {
   const snapshots = {};
   for (const session of sessions) {
     const contentKey = reminderKey(session),
-      old = previous.sessions?.[session.id];
+      old = previous.sessions?.[session.ma_buoi_hoc];
     const changed = old && old.key !== contentKey;
     const generation =
       (old?.generation || 0) +
-      (changed || (old && old.status !== 'planned' && session.status === 'planned') ? 1 : 0);
+      (changed || (old && old.trang_thai !== 'planned' && session.trang_thai === 'planned')
+        ? 1
+        : 0);
     const key = generation
       ? createHash('sha256').update(`${contentKey}:${generation}`).digest('hex').slice(0, 24)
       : contentKey;
-    snapshots[session.id] = { key: contentKey, generation, status: session.status };
-    for (const item of items.filter((n) => n.session.id === session.id)) {
+    snapshots[session.ma_buoi_hoc] = {
+      key: contentKey,
+      generation,
+      trang_thai: session.trang_thai,
+    };
+    for (const item of items.filter((n) => n.session.ma_buoi_hoc === session.ma_buoi_hoc)) {
       if (
-        (changed || session.status !== 'planned') &&
+        (changed || session.trang_thai !== 'planned' || session.attendance) &&
         ['before', 'start', 'missed', 'moved'].includes(item.kind)
       ) {
         item.read = true;
@@ -37,43 +54,50 @@ export function reconcileNotifications(previous = {}, sessions, now) {
     }
     const add = (kind, dueAt) => {
       if (+dueAt > +now || +dueAt < +now - retention) return;
-      const id = `${session.id}:${key}:${kind}`;
+      const id = `${session.ma_buoi_hoc}:${key}:${kind}`;
       if (!items.some((n) => n.id === id))
         items.push({
           id,
           kind,
-          title: session.title,
+          tieu_de: session.tieu_de,
           session: {
-            id: session.id,
-            courseId: session.courseId,
-            title: session.title,
-            start: session.start,
-            end: session.end,
-            status: session.status,
+            ma_buoi_hoc: session.ma_buoi_hoc,
+            ma_mon_hoc: session.ma_mon_hoc,
+            tieu_de: session.tieu_de,
+            bat_dau_luc: session.bat_dau_luc,
+            ket_thuc_luc: session.ket_thuc_luc,
+            trang_thai: session.trang_thai,
             version: session.version,
           },
           dueAt: new Date(dueAt).toISOString(),
-          createdAt: now.toISOString(),
+          ngay_tao: now.toISOString(),
           read: false,
         });
     };
-    if (old && session.status === 'cancelled' && old.status !== 'cancelled') add('cancelled', now);
-    if (changed && session.status === 'planned') add('moved', now);
-    if (session.status !== 'planned') continue;
-    const start = +new Date(session.start),
-      end = +new Date(session.end);
+    if (
+      old &&
+      session.trang_thai === 'cancelled' &&
+      old.trang_thai !== 'cancelled' &&
+      !session.missedAt
+    )
+      add('cancelled', now);
+    if (changed && session.trang_thai === 'planned') add('moved', now);
+    if (session.trang_thai !== 'planned' || session.attendance) continue;
+    const start = +new Date(session.bat_dau_luc),
+      end = +new Date(session.ket_thuc_luc);
     // Do not create stale start toasts when catching up on missed sessions.
     if (end <= +now) {
       for (const item of items.filter(
-        (n) => n.session.id === session.id && ['before', 'start'].includes(n.kind),
+        (n) =>
+          n.session.ma_buoi_hoc === session.ma_buoi_hoc && ['before', 'start'].includes(n.kind),
       )) {
         item.read = true;
         item.withdrawn = true;
       }
       add('missed', new Date(end));
     } else {
-      if (session.reminderMinutes > 0)
-        add('before', new Date(start - session.reminderMinutes * 60000));
+      if (session.nhac_truoc_phut > 0)
+        add('before', new Date(start - session.nhac_truoc_phut * 60000));
       add('start', new Date(start));
     }
   }
@@ -87,25 +111,28 @@ export function reconcileNotifications(previous = {}, sessions, now) {
 
 // Keep the ERD unchanged: each plan owns its durable notification log.
 // Calendar mutations and this worker share the same owner lock and row locks.
-export async function notificationInbox(pool, owner, now = new Date(), readId, cursor) {
-  return withOwnerLock(pool, owner, (db) =>
-    transaction(db, () => notificationInboxForDb(db, owner, now, readId, cursor)),
+export async function notificationInbox(pool, ma_nguoi_dung, now = new Date(), readId, cursor) {
+  return withOwnerLock(pool, ma_nguoi_dung, (db) =>
+    transaction(db, () => notificationInboxForDb(db, ma_nguoi_dung, now, readId, cursor)),
   );
 }
-export async function notificationInboxForDb(db, owner, now, readId, cursor) {
-  const [plans] = await db.execute(
-    'SELECT ma_ke_hoach,dieu_kien_hoc FROM ke_hoach_hoc WHERE ma_nguoi_dung=? ORDER BY ma_ke_hoach FOR UPDATE',
-    [owner],
-  );
+
+export async function notificationInboxForDb(db, ma_nguoi_dung, now, readId, cursor) {
+  const [plans] = await sessionRepository.planNotificationState(db, ma_nguoi_dung);
   const all = [];
   let found = false;
   for (const plan of plans) {
     const conditions = json(plan.dieu_kien_hoc) || {};
-    const [rows] = await db.execute(
-      'SELECT b.*,d.ma_mon_hoc FROM buoi_hoc b JOIN tai_lieu d USING(ma_tai_lieu) WHERE b.ma_ke_hoach=? AND b.ket_thuc_luc>=?',
-      [plan.ma_ke_hoach, new Date(+now - retention)],
+    const [rows] = await sessionRepository.planSessionsForNotifications(
+      db,
+      plan.ma_ke_hoach,
+      new Date(+now - retention),
     );
     const sessions = rows.map((b) => dto(decorate({ ...b, dieu_kien_hoc: conditions })));
+    const courseBySessionId = new Map(
+      sessions.filter((s) => s.ten_mon_hoc).map((s) => [s.ma_buoi_hoc, s.ten_mon_hoc]),
+    );
+    const titleBySessionId = new Map(sessions.map((s) => [s.ma_buoi_hoc, s.tieu_de]));
     const state = reconcileNotifications(
       structuredClone(conditions.notifications || {}),
       sessions,
@@ -119,12 +146,26 @@ export async function notificationInboxForDb(db, owner, now, readId, cursor) {
     }
     if (JSON.stringify(state) !== JSON.stringify(conditions.notifications)) {
       conditions.notifications = state;
-      await db.execute('UPDATE ke_hoach_hoc SET dieu_kien_hoc=? WHERE ma_ke_hoach=?', [
-        JSON.stringify(conditions),
-        plan.ma_ke_hoach,
-      ]);
+      await tables.plans.updateById(db, plan.ma_ke_hoach, {
+        dieu_kien_hoc: JSON.stringify(conditions),
+      });
     }
-    all.push(...state.items);
+    all.push(
+      ...state.items.map((item) => {
+        const ten_mon_hoc =
+          item.session?.ten_mon_hoc || courseBySessionId.get(item.session?.ma_buoi_hoc);
+        const latestTitle = titleBySessionId.get(item.session?.ma_buoi_hoc) || item.tieu_de;
+        return {
+          ...item,
+          tieu_de: latestTitle,
+          session: {
+            ...item.session,
+            tieu_de: latestTitle,
+            ...(ten_mon_hoc ? { ten_mon_hoc } : {}),
+          },
+        };
+      }),
+    );
   }
   if (readId && !found) throw missing();
   all.sort((a, b) => b.dueAt.localeCompare(a.dueAt) || a.id.localeCompare(b.id));
@@ -143,10 +184,7 @@ export async function notificationInboxForDb(db, owner, now, readId, cursor) {
 export async function generateStudyNotifications(pool, config = {}) {
   let after = '0';
   for (;;) {
-    const [owners] = await pool.execute(
-      'SELECT DISTINCT ma_nguoi_dung FROM ke_hoach_hoc WHERE ma_nguoi_dung>? ORDER BY ma_nguoi_dung LIMIT 50',
-      [after],
-    );
+    const [owners] = await sessionRepository.distinctPlanOwnersAfter(pool, after);
     if (!owners.length) break;
     for (const { ma_nguoi_dung: owner } of owners) {
       try {

@@ -18,15 +18,25 @@ export function readableParagraphs(text) {
 
 // Repair PDF list markers split onto separate lines, including saved answer blocks.
 // Formula blocks retain their original source anchors and offsets.
+function splitInlineNumbering(text) {
+  const markers = [...text.matchAll(/(^|[.!?:;]\s+)(\d{1,3})[.)]\s+(?=\S)/gu)];
+  if (markers.length < 2 || !markers.every((marker, index) =>
+    index === 0 || Number(marker[2]) === Number(markers[index - 1][2]) + 1)) return [text];
+  const starts = markers.map(marker => marker.index + marker[1].length);
+  return [text.slice(0, starts[0]), ...starts.map((start, index) =>
+    text.slice(start, starts[index + 1] ?? text.length))].map(line => line.trim()).filter(Boolean);
+}
+
 export function normalizeAnswerLists(input) {
   const result = [];
   for (let index = 0; index < input.length; index++) {
     const block = input[index];
     if (!['paragraph', 'heading'].includes(block.type)) {
-      result.push(block);
+      result.push(block.type === 'list' ? { ...block, items: [...block.items] } : block);
       continue;
     }
-    const lines = (block.text || '').split(/\n+/u).map(line => line.trim()).filter(Boolean);
+    const lines = (block.text || '').split(/\n+/u).flatMap(splitInlineNumbering)
+      .map(line => line.trim()).filter(Boolean);
     for (let offset = 0; offset < lines.length; offset++) {
       let line = lines[offset];
       const marker = line.match(/^(\d+)[.)]$/u);
@@ -47,7 +57,16 @@ export function normalizeAnswerLists(input) {
         if (previous?.type === 'list' && previous.ordered && previous.start + previous.items.length === number)
           previous.items.push(numbered[2]);
         else result.push({ id: `${block.id}-list-${offset}`, type: 'list', ordered: true, start: number, items: [numbered[2]] });
-      } else result.push({ ...block, id: `${block.id}-${offset}`, text: line });
+      } else {
+        const heading = line.match(/^#{1,6}\s+(.+)$/u);
+        const bullet = line.match(/^(?:[-*+•●▪◦])\s+(.+)$/u);
+        if (heading) result.push({ ...block, id: `${block.id}-${offset}`, type: 'heading', text: heading[1] });
+        else if (bullet) {
+          const previous = result.at(-1);
+          if (previous?.type === 'list' && !previous.ordered) previous.items.push(bullet[1]);
+          else result.push({ id: `${block.id}-list-${offset}`, type: 'list', ordered: false, items: [bullet[1]] });
+        } else result.push({ ...block, id: `${block.id}-${offset}`, text: line });
+      }
     }
   }
   return result;
@@ -66,7 +85,6 @@ export function answerBlocks(content) {
   for (const [index, line] of lines.entries()) {
     const bullet = line.match(/^(?:[*•●▪◦]|[-–]\s)\s*(.+)$/u);
     const section = /^[a-z][.)]\s+/u.test(line) && line.length < 200;
-    const numbered = line.match(/^\d+[.)]\s+(.+)$/);
     const formula =
       /[=≈∝∫√∑±∞α-ωΑ-Ω\uFFFD\uE000-\uF8FF]|\b(?:[A-Za-z]\s+){2,}[A-Za-z]\b/.test(
         line,
@@ -84,11 +102,11 @@ export function answerBlocks(content) {
       ? "formula"
       : heading
         ? "heading"
-        : bullet || numbered
+        : bullet
           ? "list"
           : "paragraph";
     const text =
-      type === "heading" ? line : bullet?.[1] || numbered?.[1] || line;
+      type === "heading" ? line : bullet?.[1] || line;
     if (type === "list" && blocks.at(-1)?.type === "list")
       blocks.at(-1).items.push(text);
     else

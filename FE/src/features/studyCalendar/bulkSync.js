@@ -1,7 +1,7 @@
 export const syncCandidates = (sessions) =>
   sessions.filter(
     (s) =>
-      s.status !== "cancelled" &&
+      s.trang_thai !== "cancelled" &&
       s.syncStatus !== "pending_delete" &&
       s.syncStatus !== "synced",
   );
@@ -17,15 +17,15 @@ export async function syncSelectedSessions(
   for (const session of sessions) {
     if (shouldStop()) break;
     try {
-      const result = await write(`/lich-hoc/${session.id}/thu-dong-bo`, {
+      const result = await write(`/lich-hoc/${session.ma_buoi_hoc}/thu-dong-bo`, {
         version: session.version,
         intent: "sync",
       });
       if (result.syncStatus !== "synced" || !result.googleConfirmed)
         throw Error("Google chưa xác nhận đồng bộ.");
-      onResult(session.id, { status: "success", session: result });
+      onResult(session.ma_buoi_hoc, { trang_thai: "success", session: result });
     } catch (error) {
-      onResult(session.id, { status: "error", message: error.message });
+      onResult(session.ma_buoi_hoc, { trang_thai: "error", message: error.message });
       if (error.status === 429) break;
     }
   }

@@ -12,8 +12,8 @@ export function formulaGroups(blocks, regions) {
       const block = blocks[next];
       const region = regions[block.id];
       if (block.type !== 'formula_image' || !region
-        || region.documentId !== base.documentId || region.page !== base.page
-        || block.source?.chunkId !== first.source?.chunkId) break;
+        || region.ma_tai_lieu !== base.ma_tai_lieu || region.page !== base.page
+        || block.source?.ma_doan_tai_lieu !== first.source?.ma_doan_tai_lieu) break;
       const overlap = Math.min(base.top + base.height, region.top + region.height) - Math.max(base.top, region.top);
       const gap = Math.max(region.left - (union.left + union.width), union.left - (region.left + region.width), 0);
       if (overlap < Math.min(base.height, region.height) * 0.55 || gap > 16

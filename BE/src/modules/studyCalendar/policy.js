@@ -1,0 +1,1 @@
+export const SESSION_COMPLETION_MIN_SCORE = 70;

@@ -1,6 +1,6 @@
 export function sessionPreviewModel(session) {
-  const title = (session.title || "").trim();
-  const raw = (session.goal || "").trim();
+  const title = (session.tieu_de || "").trim();
+  const raw = (session.noi_dung_can_hoc || "").trim();
   const goal =
     raw === title
       ? ""
@@ -10,10 +10,10 @@ export function sessionPreviewModel(session) {
   const rawResources = session.lesson?.resources || [];
   const groups = new Map();
   for (const r of rawResources) {
-    if (!r?.documentId) continue;
-    if (!groups.has(r.documentId))
-      groups.set(r.documentId, { ...r, ranges: [] });
-    groups.get(r.documentId).ranges.push([r.pageFrom, r.pageTo]);
+    if (!r?.ma_tai_lieu) continue;
+    if (!groups.has(r.ma_tai_lieu))
+      groups.set(r.ma_tai_lieu, { ...r, ranges: [] });
+    groups.get(r.ma_tai_lieu).ranges.push([r.trang_bat_dau, r.trang_ket_thuc]);
   }
   for (const r of groups.values()) {
     r.ranges.sort((a, b) => a[0] - b[0]);
@@ -27,12 +27,12 @@ export function sessionPreviewModel(session) {
   }
   const resources = groups.size ? [...groups.values()] : rawResources;
   return {
-    goal,
+    noi_dung_can_hoc: goal,
     objectives: (session.lesson?.objectives || []).slice(0, 2),
     resources: resources.slice(0, 2),
     extraResources: Math.max(0, resources.length - 2),
-    canStudy: !!session.courseId && session.status !== "cancelled",
-    canEdit: session.status === "planned",
+    canStudy: !!session.ma_mon_hoc && session.trang_thai !== "cancelled",
+    canEdit: session.trang_thai === "planned",
     canOpenGoogle: ["synced", "unverified"].includes(session.syncStatus),
     needsSyncRetry: [
       "error",

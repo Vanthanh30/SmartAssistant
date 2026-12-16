@@ -9,8 +9,12 @@ import { sessionKey, useAuth } from "./useAuth.js";
 import { StatusPanel } from "../../components/StatusPanel.jsx";
 import { Brand } from '../../components/Brand.jsx';
 import { BookOpen, Sparkles, Layers, Eye, EyeOff } from 'lucide-react';
-const homeForRole = (role) =>
-  role === "admin" ? "/admin/dashboard" : "/app/courses";
+const homeForRole = (role, isNewRegistration = false) =>
+  role === "admin"
+    ? "/admin/dashboard"
+    : isNewRegistration
+      ? "/app/courses"
+      : "/app/overview";
 export function AuthForm({ mode }) {
   const isRegister = mode === "register";
   const isAdmin = mode === "admin";
@@ -28,14 +32,14 @@ export function AuthForm({ mode }) {
     resolver: zodResolver(isRegister ? registerSchema : loginSchema),
     defaultValues: {
       email: "",
-      password: "",
-      ...(isRegister ? { fullName: "", confirmPassword: "" } : {}),
+      mat_khau: "",
+      ...(isRegister ? { ho_ten: "", xac_nhan_mat_khau: "" } : {}),
     },
   });
   const mutation = useMutation({
     mutationFn: async input => {
       const data = await (isRegister ? register(input) : login(input));
-      if (isAdmin && data.user.role !== 'admin') {
+      if (isAdmin && data.user.vai_tro !== 'admin') {
         await logout(data.csrfToken);
         client.setQueryData(sessionKey, null);
         throw new Error('Tài khoản này không có quyền quản trị. Vui lòng dùng trang đăng nhập học sinh.');
@@ -44,7 +48,7 @@ export function AuthForm({ mode }) {
     },
     onSuccess: (data) => {
       client.setQueryData(sessionKey, data);
-      navigate(homeForRole(data.user.role), { replace: true });
+      navigate(homeForRole(data.user.vai_tro, isRegister), { replace: true });
     },
     onError: (error) => {
       for (const [name, message] of Object.entries(error.fields ?? {}))
@@ -53,12 +57,12 @@ export function AuthForm({ mode }) {
   });
   if (auth.isPending) return <StatusPanel title="Đang kiểm tra phiên…" />;
   if (auth.data?.user)
-    return <Navigate to={homeForRole(auth.data.user.role)} replace />;
+    return <Navigate to={homeForRole(auth.data.user.vai_tro)} replace />;
   const inputs = [
     ...(isRegister
       ? [
         {
-          name: "fullName",
+          name: "ho_ten",
           label: "Họ tên",
           autoComplete: "name",
           type: "text",
@@ -67,18 +71,18 @@ export function AuthForm({ mode }) {
       : []),
     { name: "email", label: "Email", autoComplete: "email", type: "email" },
     {
-      name: "password",
+      name: "mat_khau",
       label: "Mật khẩu",
       autoComplete: isRegister ? "new-password" : "current-password",
-      type: visible ? "text" : "password",
+      type: visible ? "text" : "mat_khau",
     },
     ...(isRegister
       ? [
         {
-          name: "confirmPassword",
+          name: "xac_nhan_mat_khau",
           label: "Xác nhận mật khẩu",
           autoComplete: "new-password",
-          type: visible ? "text" : "password",
+          type: visible ? "text" : "mat_khau",
         },
       ]
       : []),
@@ -145,7 +149,7 @@ export function AuthForm({ mode }) {
         </button>
         {isRegister && (
           <p className="hint">
-            Mật khẩu từ 8–72 byte UTF-8; ký tự có dấu có thể dùng nhiều byte.
+            Mật khẩu tối thiểu 8 ký tự để bảo vệ tài khoản của bạn.
           </p>
         )}
         {mutation.isError && (

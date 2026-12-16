@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 const compact = (text) => text.normalize('NFC').replace(/\s/gu, '');
-// Replace only one exact source anchor, at its location in the explanation.
+// Replace only one exact source anchor, at its location in the giai_thich.
 // Never append unrelated crops at the end or guess where a paraphrase belongs.
 export function placeSourceMedia(blocks, media) {
   const needle = compact(media.source?.anchor || '');
@@ -56,7 +56,7 @@ export function placeFormulaReference(blocks, media, candidates) {
     for (const line of block.text.split('\n')) {
       const colon = line.indexOf(':');
       const expression = (colon >= 0 ? line.slice(colon + 1) : line).trim();
-      // Preserve prose, labels and conditions; don't treat an entire explanation as math.
+      // Preserve prose, labels and conditions; don't treat an entire giai_thich as math.
       if (expression && !/[ăâđêôơư\u1EA0-\u1EF9]/iu.test(expression) && /[=≈∝]/u.test(expression)) {
         const terms = expression.match(/\p{L}+/gu) || [];
         const lhs = equationHeads(expression);
@@ -66,8 +66,8 @@ export function placeFormulaReference(blocks, media, candidates) {
         const identities = new Set(
           eligible.map((candidate) =>
             JSON.stringify([
-              candidate.source?.documentId,
-              candidate.source?.pageFrom,
+              candidate.source?.ma_tai_lieu,
+              candidate.source?.trang_bat_dau,
               compact(candidate.source?.anchor || ''),
             ]),
           ),

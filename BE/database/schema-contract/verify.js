@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
+import { statusDefinitions, statusTables } from '../../src/helpers/statusCodes.js';
+import { toDb, fromDb } from '../../src/helpers/values.js';
 
 export async function verifyIntegrity(db) {
   const { tables } = JSON.parse(await readFile(new URL('./model.json', import.meta.url), 'utf8'));
@@ -49,7 +51,7 @@ export async function verifyVietnameseData(pool) {
         course,
         'Tài liệu nhiệt học.pdf',
         'a'.repeat(64),
-        JSON.stringify({ công_cụ: 'PDF.js', giai_đoạn: 'đã tải lên' }),
+        JSON.stringify({ công_cụ: 'PDF.js', giai_đoạn: 'DA_TAI_LEN' }),
       ],
     );
     await rejected(
@@ -170,15 +172,49 @@ export async function verifyVietnameseData(pool) {
       [turn],
     );
     assert.equal(values.vai_tro, 'học sinh');
-    assert.equal(values.trang_thai, 'hoạt động');
+    assert.equal(values.trang_thai, 'HOAT_DONG');
     assert.equal(values.mo_ta, 'Giữ nguyên dấu tiếng Việt và ký tự 📚');
     assert.equal(values.ket_qua_kiem_chung, 'chưa kiểm chứng');
+    const statusIds = {
+      nguoi_dung: user,
+      tai_lieu: document,
+      luot_hoi_dap: turn,
+      bai_on_tap: set,
+      lan_lam_bai: attempt,
+      ke_hoach_hoc: plan,
+      buoi_hoc: session,
+      ket_noi_google: user,
+    };
+    let statusValuesChecked = 0;
+    for (const spec of statusTables) {
+      const update = `UPDATE \`${spec.table}\` SET trang_thai=? WHERE \`${spec.primary}\`=?`;
+      for (const api of spec.states) {
+        const [code, legacy] = statusDefinitions[api];
+        await db.execute(update, [toDb(api), statusIds[spec.table]]);
+        const [[row]] = await db.execute(
+          `SELECT trang_thai FROM \`${spec.table}\` WHERE \`${spec.primary}\`=?`,
+          [statusIds[spec.table]],
+        );
+        assert.equal(row.trang_thai, code);
+        assert.equal(fromDb(row.trang_thai), api);
+        await rejected(
+          update,
+          [legacy, statusIds[spec.table]],
+          spec.check ? 'ER_CHECK_CONSTRAINT_VIOLATED' : 'WARN_DATA_TRUNCATED',
+        );
+        statusValuesChecked++;
+      }
+      await db.execute(update, [toDb(spec.default), statusIds[spec.table]]);
+    }
     await verifyIntegrity(db);
     return {
       tablesExercised: 16,
       foreignKeysChecked: 21,
       vietnameseRoundTrip: true,
       englishValuesRejected: true,
+      uppercaseStatusCodes: true,
+      statusValuesChecked,
+      legacyStatusesRejected: true,
       compositeKeysVerified: true,
       testDataRolledBack: true,
     };
