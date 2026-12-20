@@ -18,6 +18,7 @@ FE/public/pdfjs/
 
 # Local documentation, runtime data and review artifacts are not published.
 /docs/
+/deploy/
 .vscode/
 FE/ui-review/
 BE/.cache/

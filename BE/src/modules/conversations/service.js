@@ -627,6 +627,35 @@ export function conversationService(
             ? sourceFormulaPlan(sources, { intent, cau_hoi: effectiveQuestion, query })
             : null);
         const preferVisual = Boolean(formulaOriginal);
+        // Examples must read the same source pixels as formula/table answers;
+        // extracted PDF text can lose fractions, exponents and column order.
+        const examplePlan =
+          creatingExamples &&
+          answerMode !== 'general' &&
+          !clarification &&
+          !followup.needsClarification
+            ? sourceTablePlan(sources, query) ||
+              sourceFormulaPlan(sources, { intent: 'knowledge', cau_hoi: query })
+            : null;
+        let exampleImages = [];
+        if (examplePlan) {
+          try {
+            exampleImages = await images(
+              pool,
+              config,
+              actor.user.ma_nguoi_dung,
+              examplePlan.blocks.filter((b) => b.type === 'formula_image' && b.source).slice(0, 6),
+            );
+          } catch (error) {
+            if (
+              !['FORMULA_SOURCE_MISSING', 'FORMULA_CROP_FAILED', 'FORMULA_CROP_TIMEOUT'].includes(
+                error.code,
+              )
+            )
+              throw error;
+            log('qa', 'example-source-image-unavailable', { code: error.code });
+          }
+        }
         let answer =
           (translating ? await ai.translate(input.cau_hoi, history) : null) ||
           summary ||
@@ -647,6 +676,7 @@ export function conversationService(
                   exerciseContext: followup.exerciseContext,
                   followupIntent: followup.intent,
                   understanding: intent ? followup : undefined,
+                  ...(exampleImages.length ? { sourceImages: exampleImages } : {}),
                   ...(creatingExamples ? { resolvedQuestion: exampleQuestion } : {}),
                   ...(followup.resolvedQuestion
                     ? { resolvedQuestion: followup.resolvedQuestion }

@@ -250,7 +250,7 @@ function ProfileForm({ user }) {
           >
             <input
               id="current-password"
-              type="mat_khau"
+              type="password"
               autoComplete="current-password"
               placeholder="Nhập khi muốn đổi mật khẩu"
               {...register("mat_khau_hien_tai")}
@@ -266,7 +266,7 @@ function ProfileForm({ user }) {
             >
               <input
                 id="new-password"
-                type="mat_khau"
+                type="password"
                 autoComplete="new-password"
                 placeholder="Tối thiểu 8 ký tự"
                 {...register("mat_khau_moi")}
@@ -280,7 +280,7 @@ function ProfileForm({ user }) {
             >
               <input
                 id="confirm-password"
-                type="mat_khau"
+                type="password"
                 autoComplete="new-password"
                 placeholder="Nhập lại mật khẩu mới"
                 {...register("xac_nhan_mat_khau")}

@@ -74,7 +74,7 @@ export function AuthForm({ mode }) {
       name: "mat_khau",
       label: "Mật khẩu",
       autoComplete: isRegister ? "new-password" : "current-password",
-      type: visible ? "text" : "mat_khau",
+      type: visible ? "text" : "password",
     },
     ...(isRegister
       ? [
@@ -82,7 +82,7 @@ export function AuthForm({ mode }) {
           name: "xac_nhan_mat_khau",
           label: "Xác nhận mật khẩu",
           autoComplete: "new-password",
-          type: visible ? "text" : "mat_khau",
+          type: visible ? "text" : "password",
         },
       ]
       : []),

@@ -57,7 +57,7 @@ export function constrainQuestionFocus(question, understanding = {}) {
     !!structureRequest ||
     understanding.sectionScope?.overview === true ||
     understanding.intent === 'summary' ||
-    /tom tat|tong quan|noi dung chinh|noi ve.*(?:gi|nao)|(?:what|overview|summary|summari[sz]e)/u.test(
+    /tom tat|tong quan|noi dung chinh|noi ve.*(?:gi|nao)|\b(?:co|gom|hoc)\s+(?:nhung\s+)?gi\b|(?:what|overview|summary|summari[sz]e)/u.test(
       normalizeConceptText(question),
     );
   if (sectionScope)

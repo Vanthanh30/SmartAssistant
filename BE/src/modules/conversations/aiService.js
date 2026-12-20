@@ -28,6 +28,7 @@ import { resolveSectionScope } from './questionSectionScope.js';
 import { sectionStructureAnswer } from './sectionStructureAnswer.js';
 import { translateAnswer } from './translationAnswer.js';
 import { generateExamples } from './exampleAnswer.js';
+import { sourceImageContext } from './sourceImageContext.js';
 import { sourceFor } from './presentation.js';
 const compact = (value) => normalizeDocumentText(value).replace(/\s/gu, '');
 export const hasQuote = (source, quote) =>
@@ -205,7 +206,12 @@ export function groundedAi(
         });
       if (options.understanding?.needsClarification)
         return clarificationAnswer(options.understanding.clarification);
-      if (intent === 'example')
+      if (intent === 'example') {
+        const visual = await sourceImageContext(
+          config,
+          mode === 'general' ? [] : options.sourceImages || [],
+          sources,
+        );
         return generateExamples(
           answerQuestion,
           sources,
@@ -219,9 +225,11 @@ export function groundedAi(
               input,
               call,
               options.signal,
+              visual.parts,
             ),
-          { ...options, contextBudget },
+          { ...options, contextBudget, visualSources: visual.images },
         );
+      }
       if (
         mode === 'general' ||
         (mode !== 'documents' && (intent ? intent === 'casual' : isCasualQuestion(answerQuestion)))
@@ -719,15 +727,19 @@ export function groundedAi(
       sources.length
     ) {
       const scoped = resolveSectionScope(sources, understanding.sectionScope);
-      if (scoped.clarification) return clarificationAnswer(scoped.clarification);
-      sources = scoped.sources;
-      options = {
-        ...options,
-        sectionScope: {
-          sections: scoped.sections,
-          overview: understanding.sectionScope.overview === true,
-        },
-      };
+      // Optional inferred headings may not exist; retain the authorized sources
+      // in that case, just as the HTTP service does for this resolver result.
+      if (scoped) {
+        if (scoped.clarification) return clarificationAnswer(scoped.clarification);
+        sources = scoped.sources;
+        options = {
+          ...options,
+          sectionScope: {
+            sections: scoped.sections,
+            overview: understanding.sectionScope.overview === true,
+          },
+        };
+      }
     }
     // The service still authorizes and retrieves fresh sources before entering here.
     // Include complete source snapshots and history: never reuse by question alone.

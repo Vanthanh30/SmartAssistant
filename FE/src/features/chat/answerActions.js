@@ -9,7 +9,7 @@ export function answerActions(message) {
   return {
     scope,
     canExplain: scope === "unanswered" && message.trang_thai === "insufficient_context",
-    canExample: hasContent,
+    canExample: hasContent && message.responseTask !== "examples" && !message.examples?.generated,
     canQuiz: hasContent,
   };
 }

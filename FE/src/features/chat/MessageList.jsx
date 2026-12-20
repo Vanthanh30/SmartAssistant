@@ -14,12 +14,16 @@ import { chatErrorMessage } from "./errorMessage.js";
 import { useLayoutEffect, useRef, useState } from "react";
 import { scrollToLatestMessage } from "./scrollTranscript.js";
 import { answerActions } from "./answerActions.js";
+import { ExampleAnswer } from './ExampleAnswer.jsx';
+import { exampleItems } from './examplePresentation.js';
 
 function AssistantAnswer({ message, onCitation }) {
   if (message.trang_thai === "processing")
     return <p className="chat-text" role="status">{message.progress?.label || messageText(message) || "Đang xử lý câu hỏi…"}</p>;
   if (message.trang_thai === "failed")
     return <p className="chat-text">{chatErrorMessage(messageText(message))}</p>;
+  const examples = exampleItems(message);
+  if (examples) return <ExampleAnswer items={examples} />;
   return (
     <AnswerContent
       content={messageText(message)}

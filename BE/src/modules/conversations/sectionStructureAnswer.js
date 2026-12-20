@@ -47,8 +47,7 @@ export function sectionStructureRequest(question) {
     )
   )
     return { kind: 'list', unit: kindFor(listing[1]) };
-  if (/(?:gom|bao gom|co) (?:nhung gi|gi)|(?:liet ke|danh sach|list|outline)\b/u.test(text))
-    return { kind: 'list', unit: 'content' };
+  if (/(?:liet ke|danh sach|list|outline)\b/u.test(text)) return { kind: 'list', unit: 'content' };
   return null;
 }
 
@@ -56,6 +55,8 @@ function parseHeading(value) {
   const title = cleanDocumentText(value)
     .replace(/^#{1,6}\s*/u, '')
     .trim();
+  // Flattened table cells and damaged mathematical glyphs are not headings.
+  if (/[\uFFFD\uE000-\uF8FF=≈∝+−→↔]/u.test(title)) return null;
   const normalized = fold(title);
   const named = normalized.match(
     /^(chuong|chapter|phan|part|bai(?: giang)?|lesson|unit|lecture|week|chu de|chuyen de|topic|module|muc|section)\s+(\d+(?:\.\d+)*|[ivxlcdm]+)(?:\s*[.):–—-]\s*|\s+)(.{2,140})$/u,
@@ -72,6 +73,7 @@ function parseHeading(value) {
   // Numbered body sentences and equations are not reliable heading evidence.
   if (
     /[.!;]$/u.test(body) ||
+    /^(?:[A-Za-z]\s+){2,}[A-Za-z](?:\s|$)/u.test(title) ||
     body.split(/\s+/u).length > 16 ||
     /\b(?:is a|is the|are the|we have)\b|(?:là một|ta có|giả sử|suy ra|chứng minh|ví dụ)/iu.test(
       body,

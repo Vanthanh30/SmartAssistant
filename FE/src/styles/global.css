@@ -7463,6 +7463,90 @@ label {
   margin-bottom: 0;
 }
 
+.answer-examples {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  margin: 8px 0;
+  overflow-wrap: anywhere;
+}
+
+.answer-example {
+  min-width: 0;
+  padding: 18px 20px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface, #fff);
+}
+
+.answer-example-title {
+  width: fit-content;
+  margin: 0 0 16px;
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: #eaf1ff;
+  color: #365daf;
+  font-size: .9rem;
+  font-weight: 700;
+  line-height: 1.5;
+}
+
+.answer-example-label {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--text-muted);
+  font-size: .76rem;
+  font-weight: 600;
+}
+
+.answer-example-step p {
+  margin: 0 0 8px;
+  line-height: 1.75;
+  white-space: pre-wrap;
+}
+
+.answer-example-statement {
+  font-weight: 500;
+}
+
+.answer-example-explanation {
+  margin-top: 14px;
+  padding: 12px 14px;
+  border-left: 3px solid #b7cdf7;
+  border-radius: 0 8px 8px 0;
+  background: var(--surface-soft);
+}
+
+.answer-example-step .answer-example-expression {
+  margin: 8px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--surface, #fff);
+  font-family: 'Cambria Math', Cambria, serif;
+  font-size: 1.12em;
+  font-variant-numeric: lining-nums tabular-nums;
+  line-height: 1.6;
+}
+
+.answer-example-step:last-child > p:last-child {
+  margin-bottom: 0;
+}
+
+@media (max-width: 600px) {
+  .answer-examples {
+    gap: 12px;
+  }
+
+  .answer-example {
+    padding: 14px;
+  }
+
+  .answer-example-explanation {
+    padding: 10px 12px;
+  }
+}
+
 .chat-practice {
   margin: 16px 0;
   padding: 22px;
@@ -9565,6 +9649,10 @@ button.heatmap-cell:hover {
 
 .metric-bar-fill.is-doc {
   background: #239b56;
+}
+
+.heatmap-summary90-card {
+  justify-content: flex-start;
 }
 
 .heatmap-summary90-card h4 {
